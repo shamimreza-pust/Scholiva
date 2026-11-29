@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { 
   Plus, 
   Search, 
@@ -6,9 +6,8 @@ import {
   Users, 
   Globe, 
   Shield, 
-  Lock, 
-  MoreVertical, 
-  Edit3, 
+  Lock,
+  Edit3,
   Trash2, 
   BarChart2, 
   ChevronRight,
@@ -25,20 +24,20 @@ export default function AssessmentStudio() {
   const navigate = useNavigate();
   const { showToast } = useToast();
 
-  useEffect(() => {
-    fetchMyQuizzes();
-  }, []);
-
-  const fetchMyQuizzes = async () => {
+  const fetchMyQuizzes = useCallback(async () => {
     try {
       const res = await api.get("/quizzes/teacher");
       setQuizzes(res.data);
-    } catch (err) {
+    } catch {
       showToast("Failed to fetch assessments", "error");
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
+
+  useEffect(() => {
+    fetchMyQuizzes();
+  }, [fetchMyQuizzes]);
 
   const handleDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this assessment?")) return;
@@ -47,7 +46,7 @@ export default function AssessmentStudio() {
       setQuizzes(quizzes.filter(q => q._id !== id));
       showToast("Assessment deleted", "success");
     } catch (err) {
-      showToast("Failed to delete assessment", "error");
+      showToast(err.response?.data?.message || "Failed to delete assessment", "error");
     }
   };
 

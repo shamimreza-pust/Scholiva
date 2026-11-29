@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import api from '../utils/api';
 import { useToast } from '../context/ToastContext';
-import { Plus, Check } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import ClassroomCard from '../components/Classroom/ClassroomCard';
 import ClassroomModal from '../components/Classroom/ClassroomModal';
 import ConfirmModal from '../components/UI/ConfirmModal';
@@ -18,21 +18,19 @@ export default function Classrooms() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    fetchClassrooms();
-  }, []);
-
-  const fetchClassrooms = async () => {
+  const fetchClassrooms = useCallback(async () => {
     try {
       const endpoint = user.role === 'teacher' ? '/classrooms' : '/classrooms/available';
       const res = await api.get(endpoint);
       setClassrooms(res.data);
-      if (activeRequestRoom) {
-        const updated = res.data.find(r => r._id === activeRequestRoom._id);
-        setActiveRequestRoom(updated);
-      }
-    } catch (err) { console.error(err); }
-  };
+    } catch {
+      showToast('Could not load classrooms', 'error');
+    }
+  }, [user.role, showToast]);
+
+  useEffect(() => {
+    fetchClassrooms();
+  }, [fetchClassrooms]);
 
 
 
@@ -41,10 +39,11 @@ export default function Classrooms() {
     setLoading(true);
     try {
       const { studentId, action, roomId } = pendingAction;
+      await api.post(`/classrooms/${roomId}/handle-request`, { studentId, action });
       showToast(`Request ${action}ed`, "success");
       fetchClassrooms();
       setPendingAction(null);
-    } catch (err) { showToast("Action failed", "error"); }
+    } catch (err) { showToast(err.response?.data?.message || "Action failed", "error"); }
     finally { setLoading(false); }
   };
 
@@ -80,7 +79,7 @@ export default function Classrooms() {
             showToast("Classroom created!", "success");
             fetchClassrooms(); 
           } 
-          catch (err) { showToast("Failed to create room", "error"); }
+          catch (err) { showToast(err.response?.data?.message || "Failed to create room", "error"); }
         }} 
       />
 

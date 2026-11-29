@@ -1,29 +1,62 @@
-import mongoose from 'mongoose';
+import mongoose from "mongoose";
 
-const quizSchema = new mongoose.Schema({
-  title: { type: String, required: true },
-  description: { type: String },
-  teacher: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  visibility: { 
-    type: String, 
-    enum: ['public', 'protected', 'private'], 
-    default: 'public' 
+const quizSchema = new mongoose.Schema(
+  {
+    title: { type: String, required: true, trim: true, maxlength: 200 },
+    description: { type: String },
+    teacher: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    visibility: {
+      type: String,
+      enum: ["public", "protected", "private"],
+      default: "public",
+    },
+    classroomId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Classroom",
+      index: true,
+    },
+    questions: [
+      {
+        question: { type: String, required: true, trim: true },
+        type: { type: String, enum: ["mcq", "short"], default: "mcq" },
+        options: [{ type: String }],
+        // Only ever exposed to the quiz owner or after a student has submitted.
+        answer: { type: String, required: true },
+      },
+    ],
+    duration: { type: Number, required: true, min: 1 }, // seconds
+    negativeMarking: { type: Number, default: 0.5, min: 0 },
+    // Server-side attempt tracking: prevents unlimited retries and time tampering.
+    attempts: [
+      {
+        studentId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+          required: true,
+        },
+        startedAt: { type: Date, default: Date.now },
+      },
+    ],
+    results: [
+      {
+        studentId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+          required: true,
+        },
+        score: Number,
+        submittedAt: { type: Date, default: Date.now },
+      },
+    ],
   },
-  classroomId: { type: mongoose.Schema.Types.ObjectId, ref: 'Classroom' },
-  questions: [{
-    question: { type: String, required: true },
-    type: { type: String, enum: ['mcq', 'short'], default: 'mcq' },
-    options: [{ type: String }], // Optional for short questions
-    answer: { type: String, required: true } // For short, this can be keywords or a model answer
-  }],
-  duration: { type: Number, required: true }, // in seconds
-  negativeMarking: { type: Number, default: 0.5 },
-  participants: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], // Students who entered
-  results: [{
-    studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    score: Number,
-    submittedAt: { type: Date, default: Date.now }
-  }]
-}, { timestamps: true });
+  { timestamps: true },
+);
 
-export default mongoose.model('Quiz', quizSchema);
+quizSchema.index({ teacher: 1, createdAt: -1 });
+
+export default mongoose.model("Quiz", quizSchema);

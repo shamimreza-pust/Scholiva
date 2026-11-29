@@ -77,6 +77,15 @@ export default function ClassroomCard({ classroom, user, onJoin, onRequestManage
           </div>
         </div>
       )}
+
+      {isTeacher && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onRequestManage?.(classroom); }}
+          className="mt-3 w-full py-2.5 rounded-xl bg-indigo-50 text-indigo-600 font-black text-[12px] hover:bg-indigo-100 transition-colors"
+        >
+          Manage Requests
+        </button>
+      )}
     </div>
   );
 }

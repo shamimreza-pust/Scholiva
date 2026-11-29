@@ -1,20 +1,18 @@
 import { CheckCircle, AlertCircle, Info, XCircle, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 export default function Toast({ message, type = 'info', onClose }) {
   const [isExiting, setIsExiting] = useState(false);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      handleClose();
-    }, 2800); // Start exit animation slightly before context removes it
-    return () => clearTimeout(timer);
-  }, []);
-
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setIsExiting(true);
     setTimeout(onClose, 300); // Match animation duration
-  };
+  }, [onClose]);
+
+  useEffect(() => {
+    const timer = setTimeout(handleClose, 2800);
+    return () => clearTimeout(timer);
+  }, [handleClose]);
 
   const icons = {
     success: <CheckCircle className="w-5 h-5 text-emerald-500" />,

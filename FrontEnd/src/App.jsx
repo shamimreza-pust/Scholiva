@@ -6,6 +6,7 @@ import {
 } from "react-router-dom";
 import MainLayout from "./components/MainLayout";
 import { ToastProvider } from "./context/ToastContext";
+import { isAuthenticated } from "./utils/auth";
 
 // Lazy Load Pages for Performance
 const Feed = lazy(() => import("./pages/Feed"));
@@ -33,7 +34,7 @@ const PageLoader = () => (
 );
 
 const PrivateRoute = ({ children }) => {
-  return localStorage.getItem("token") ? children : <Navigate to="/login" />;
+  return isAuthenticated() ? children : <Navigate to="/login" />;
 };
 
 const router = createBrowserRouter([

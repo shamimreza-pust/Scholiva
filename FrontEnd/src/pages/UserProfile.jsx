@@ -1,13 +1,14 @@
 import * as LucideIcons from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import QuizCard from "../components/Quiz/QuizCard";
 import api from "../utils/api";
 import { useToast } from "../context/ToastContext";
 
 // Safe Icon Component
+const FallbackIcon = () => <span aria-hidden="true" />;
 const Icon = ({ name, className = "w-5 h-5" }) => {
-  const Component = LucideIcons[name] || LucideIcons.Globe || (() => <div className={className} />);
+  const Component = LucideIcons[name] || LucideIcons.Globe || FallbackIcon;
   return <Component className={className} />;
 };
 
@@ -20,26 +21,26 @@ export default function UserProfile() {
   const [loading, setLoading] = useState(true);
   const { user: currentUser } = useOutletContext();
 
-  useEffect(() => {
-    fetchData();
-  }, [id]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const pRes = await api.get(`/users/${id}`);
       setProfileUser(pRes.data);
 
       if (pRes.data.role === "teacher") {
         const qRes = await api.get("/quizzes");
-        const teacherQuizzes = qRes.data.filter((q) => q.teacher._id === id);
-        setQuizzes(teacherQuizzes);
+        setQuizzes(qRes.data.filter((q) => q.teacher?._id === id));
       }
-      setLoading(false);
-    } catch (err) {
+    } catch {
       showToast("Failed to load profile", "error");
       navigate("/dashboard");
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [id, showToast, navigate]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const handleConnect = async () => {
     try {
@@ -47,7 +48,7 @@ export default function UserProfile() {
       showToast("Connection request sent!", "success");
       fetchData();
     } catch (err) {
-      showToast("Connection request failed", "error");
+      showToast(err.response?.data?.message || "Connection request failed", "error");
     }
   };
 

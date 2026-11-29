@@ -33,7 +33,7 @@ export default function CommentCard({
           userName={comment.user?.name || "Unknown User"}
         />
         <p className="text-sm text-slate-600 font-medium">{comment.content}</p>
-        {(comment.user._id === user._id || post.teacher._id === user._id) && (
+        {(comment.user?._id === user?._id || post?.teacher?._id === user?._id) && (
           <button
             onClick={() => confirmDeleteComment(comment._id)}
             className="absolute -right-2 top-2 w-6 h-6 bg-rose-50 text-rose-500 rounded-lg opacity-0 group-hover/comment:opacity-100 transition-all flex items-center justify-center hover:bg-rose-500 hover:text-white"

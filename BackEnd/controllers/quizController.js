@@ -1,132 +1,186 @@
-import Quiz from '../models/Quiz.js';
-import Classroom from '../models/Classroom.js';
-import User from '../models/User.js';
+import Classroom from "../models/Classroom.js";
+import Quiz from "../models/Quiz.js";
+import Submission from "../models/Submission.js";
+import User from "../models/User.js";
+import { canAccessQuiz, isQuizOwner, stripAnswers } from "../utils/access.js";
+import { isObjectId, validateQuizPayload } from "../utils/validation.js";
+
+const ensureClassroomOwnership = async (classroomId, userId) => {
+  if (!isObjectId(classroomId)) return "Invalid classroom";
+  const classroom = await Classroom.findById(classroomId);
+  if (!classroom || String(classroom.teacher) !== String(userId)) {
+    return "Classroom not found or not owned by you";
+  }
+  return null;
+};
 
 export const createQuiz = async (req, res) => {
   try {
-    if (req.user.role !== 'teacher') {
-      return res.status(403).json({ message: 'Only teachers can create quizzes' });
+    if (req.user.role !== "teacher") {
+      return res.status(403).json({ message: "Only teachers can create quizzes" });
     }
-    const { title, duration, negativeMarking, questions, visibility, classroomId } = req.body;
-    const quiz = new Quiz({
-      title,
-      duration,
-      negativeMarking,
-      questions,
-      visibility: visibility || 'public',
-      classroomId: visibility === 'private' ? classroomId : null,
-      teacher: req.user.id
-    });
-    await quiz.save();
-    res.status(201).json(quiz);
+    const { value, error } = validateQuizPayload(req.body);
+    if (error) return res.status(400).json({ message: error });
+
+    if (value.visibility === "private") {
+      const problem = await ensureClassroomOwnership(value.classroomId, req.user.id);
+      if (problem) return res.status(403).json({ message: problem });
+    }
+
+    const quiz = await Quiz.create({ ...value, teacher: req.user.id });
+    return res.status(201).json(quiz);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error("[createQuiz]", err);
+    return res.status(500).json({ message: "Could not create quiz" });
   }
 };
 
 export const getQuizzes = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    
-    // 1. Find classrooms the student is in
-    const myClassrooms = await Classroom.find({ students: req.user.id }).select('_id');
-    const classroomIds = myClassrooms.map(c => c._id);
+    const user = await User.findById(req.user.id).select("connections");
+    if (!user) return res.status(401).json({ message: "User not found" });
 
-    // 2. Query Quizzes based on 3-layer visibility
+    const myClassrooms = await Classroom.find({ students: req.user.id }).select("_id");
+    const classroomIds = myClassrooms.map((c) => c._id);
+
     const quizzes = await Quiz.find({
       $or: [
-        { visibility: 'public' },
-        { 
-          visibility: 'protected', 
-          teacher: { $in: user.connections } 
-        },
-        { 
-          visibility: 'private', 
-          classroomId: { $in: classroomIds } 
-        }
-      ]
-    }).populate('teacher', 'name').sort({ createdAt: -1 });
+        { visibility: "public" },
+        { visibility: "protected", teacher: { $in: user.connections } },
+        { visibility: "private", classroomId: { $in: classroomIds } },
+      ],
+    })
+      .populate("teacher", "name")
+      .sort({ createdAt: -1 });
 
-    const quizzesWithStatus = quizzes.map(quiz => {
-      const quizObj = quiz.toObject();
-      quizObj.hasSubmitted = quiz.results.some(r => r.studentId.toString() === req.user.id);
-      quizObj.hasAttempted = quiz.participants.some(id => id.toString() === req.user.id);
-      return quizObj;
+    // The list endpoint must not hand out answer keys either.
+    const payload = quizzes.map((quiz) => {
+      const plain = quiz.toObject();
+      const safe =
+        req.user.role === "teacher" && isQuizOwner(req.user, quiz)
+          ? plain
+          : stripAnswers(quiz);
+      return {
+        ...safe,
+        hasSubmitted: quiz.results.some(
+          (r) => String(r.studentId) === String(req.user.id),
+        ),
+        hasAttempted: quiz.attempts.some(
+          (a) => String(a.studentId) === String(req.user.id),
+        ),
+      };
     });
 
-    res.json(quizzesWithStatus);
+    return res.json(payload);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error("[getQuizzes]", err);
+    return res.status(500).json({ message: "Could not load quizzes" });
   }
 };
 
 export const getTeacherQuizzes = async (req, res) => {
   try {
     const quizzes = await Quiz.find({ teacher: req.user.id }).sort({ createdAt: -1 });
-    res.json(quizzes);
+    return res.json(quizzes);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error("[getTeacherQuizzes]", err);
+    return res.status(500).json({ message: "Could not load quizzes" });
   }
 };
 
 export const updateQuiz = async (req, res) => {
   try {
-    const { title, duration, negativeMarking, questions, visibility, classroomId } = req.body;
+    if (!isObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid quiz id" });
+    }
     const quiz = await Quiz.findById(req.params.id);
-    
-    if (!quiz || quiz.teacher.toString() !== req.user.id || req.user.role !== 'teacher') {
-      return res.status(403).json({ message: 'Unauthorized: Only the assigned teacher can edit this quiz' });
+    if (!quiz) return res.status(404).json({ message: "Quiz not found" });
+    if (req.user.role !== "teacher" || !isQuizOwner(req.user, quiz)) {
+      return res
+        .status(403)
+        .json({ message: "Only the teacher who created this quiz can edit it" });
     }
 
-    quiz.title = title || quiz.title;
-    quiz.duration = duration || quiz.duration;
-    quiz.negativeMarking = negativeMarking || quiz.negativeMarking;
-    quiz.questions = questions || quiz.questions;
-    quiz.visibility = visibility || quiz.visibility;
-    quiz.classroomId = visibility === 'private' ? classroomId : null;
+    const { value, error } = validateQuizPayload(req.body);
+    if (error) return res.status(400).json({ message: error });
 
+    if (value.visibility === "private") {
+      const problem = await ensureClassroomOwnership(value.classroomId, req.user.id);
+      if (problem) return res.status(403).json({ message: problem });
+    }
+
+    Object.assign(quiz, value);
     await quiz.save();
-    res.json(quiz);
+    return res.json(quiz);
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error("[updateQuiz]", err);
+    return res.status(500).json({ message: "Could not update quiz" });
+  }
+};
+
+export const deleteQuiz = async (req, res) => {
+  try {
+    if (!isObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid quiz id" });
+    }
+    const quiz = await Quiz.findById(req.params.id);
+    if (!quiz) return res.status(404).json({ message: "Quiz not found" });
+    if (req.user.role !== "teacher" || !isQuizOwner(req.user, quiz)) {
+      return res.status(403).json({ message: "Only the quiz owner can delete it" });
+    }
+    await Submission.deleteMany({ quiz: quiz._id });
+    await quiz.deleteOne();
+    return res.json({ message: "Quiz deleted" });
+  } catch (err) {
+    console.error("[deleteQuiz]", err);
+    return res.status(500).json({ message: "Could not delete quiz" });
   }
 };
 
 export const getQuizById = async (req, res) => {
   try {
+    if (!isObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid quiz id" });
+    }
     const quiz = await Quiz.findById(req.params.id);
-    if (!quiz) return res.status(404).json({ message: 'Quiz not found' });
+    if (!quiz) return res.status(404).json({ message: "Quiz not found" });
 
-    // Security: If student and not submitted, strip the correct answers
-    if (req.user.role === 'student') {
-      const hasSubmitted = quiz.results.some(r => r.studentId.toString() === req.user.id);
-      
-      if (!hasSubmitted) {
-        // Create a safe version of the questions without correct answers
-        const safeQuestions = quiz.questions.map(q => {
-          const { correctAnswer, ...rest } = q.toObject();
-          return rest;
-        });
-
-        // Track that they viewed the questions (Entry tracking)
-        const hasEntered = quiz.participants.some(id => id.toString() === req.user.id);
-        if (!hasEntered) {
-          quiz.participants.push(req.user.id);
-          await quiz.save();
-        }
-
-        return res.json({ 
-          ...quiz.toObject(), 
-          questions: safeQuestions, 
-          alreadySubmitted: false 
-        });
-      } else {
-        return res.json({ ...quiz.toObject(), alreadySubmitted: true });
-      }
+    // Visibility is enforced here as well as in the list endpoint.
+    if (!(await canAccessQuiz(req.user, quiz))) {
+      return res.status(404).json({ message: "Quiz not found" });
     }
 
-    res.json(quiz);
+    const owner = isQuizOwner(req.user, quiz);
+    const hasSubmitted = quiz.results.some(
+      (r) => String(r.studentId) === String(req.user.id),
+    );
+    if (!owner && req.user.role === "student" && !hasSubmitted) {
+      // Starting an attempt is recorded server-side so the timer cannot be trusted to the client.
+      let attempt = quiz.attempts.find(
+        (a) => String(a.studentId) === String(req.user.id),
+      );
+      if (!attempt) {
+        quiz.attempts.push({ studentId: req.user.id, startedAt: new Date() });
+        await quiz.save();
+        attempt = quiz.attempts[quiz.attempts.length - 1];
+      }
+      return res.json({
+        ...stripAnswers(quiz),
+        alreadySubmitted: false,
+        hasAttempted: true,
+        startedAt: attempt.startedAt,
+      });
+    }
+
+    return res.json({
+      ...(owner ? quiz.toObject() : stripAnswers(quiz)),
+      alreadySubmitted: hasSubmitted,
+      hasAttempted: quiz.attempts.some(
+        (a) => String(a.studentId) === String(req.user.id),
+      ),
+    });
   } catch (err) {
-    res.status(500).json({ message: err.message });
+    console.error("[getQuizById]", err);
+    return res.status(500).json({ message: "Could not load quiz" });
   }
 };

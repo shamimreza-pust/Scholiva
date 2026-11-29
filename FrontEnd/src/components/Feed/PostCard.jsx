@@ -1,17 +1,13 @@
 import {
-  BookOpen,
-  Calendar,
   CheckCircle,
   Lock,
   MessageCircle,
   Repeat,
   Send,
   Share2,
-  ShieldCheck,
   ThumbsDown,
   ThumbsUp,
   Trash2,
-  UserRound,
   Globe,
   Users,
 } from "lucide-react";
@@ -36,7 +32,6 @@ export default function PostCard({
   const [isShared, setIsShared] = useState(false);
   const hasLiked = post.likes?.includes(user._id);
   const hasDisliked = post.dislikes?.includes(user._id);
-  console.log(post);
   const navigate = useNavigate();
   const teacherId = post.teacher?._id || post.teacher;
   const classroomId = post.classroomId?._id || post.classroomId;
@@ -210,7 +205,7 @@ export default function PostCard({
               comment={comment}
               post={post}
               user={user}
-              confirmDeleteComment={onDeleteComment}
+              confirmDeleteComment={confirmDeleteComment}
             />
           ))}
           {post.comments?.length > 3 && (

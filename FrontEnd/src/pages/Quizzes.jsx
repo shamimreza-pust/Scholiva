@@ -1,16 +1,15 @@
-import { useState, useEffect } from 'react';
-import { useOutletContext, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   BrainCircuit, GraduationCap, Users, Globe, BookOpen,
   CheckCircle2, BookMarked, RefreshCw, Search, SlidersHorizontal,
-  ChevronDown, X, Sparkles
+  X, Sparkles
 } from 'lucide-react';
 import QuizCard from '../components/Quiz/QuizCard';
 
 export default function Quizzes() {
-  const { user } = useOutletContext();
   const navigate = useNavigate();
 
   const [quizzes, setQuizzes] = useState([]);
@@ -21,11 +20,7 @@ export default function Quizzes() {
   const [activeSection, setActiveSection] = useState('all'); // 'all' | 'classroom' | 'network' | 'public'
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  useEffect(() => {
-    fetchQuizzes();
-  }, []);
-
-  const fetchQuizzes = async (isRefresh = false) => {
+  const fetchQuizzes = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
@@ -37,7 +32,11 @@ export default function Quizzes() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchQuizzes();
+  }, [fetchQuizzes]);
 
   // Categorize
   const categorized = {

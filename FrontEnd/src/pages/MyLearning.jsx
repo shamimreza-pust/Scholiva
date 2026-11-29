@@ -1,24 +1,19 @@
-import { useState, useEffect } from 'react';
-import { useOutletContext, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   GraduationCap, Target, Zap, Award, Calendar,
-  Layout, Filter, Search, Sparkles, CheckCircle2
+  Layout, Filter, Sparkles, CheckCircle2
 } from 'lucide-react';
 
 export default function MyLearning() {
-  const { user } = useOutletContext();
   const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const res = await api.get('/users/learning-stats');
       setStats(res.data);
@@ -27,7 +22,11 @@ export default function MyLearning() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center bg-white">

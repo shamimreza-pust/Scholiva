@@ -4,14 +4,17 @@ import api from '../utils/api';
 import { UserPlus, Mail, Lock, User, GraduationCap, Briefcase, AlertCircle } from 'lucide-react';
 
 export default function Register() {
-  const [formData, setFormData] = useState({ name: '', email: '', password: '', role: 'student' });
+  const [formData, setFormData] = useState({ name: '', email: '', password: '', role: 'student', inviteCode: '' });
   const [error, setError] = useState('');
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const res = await api.post('/auth/register', formData);
+      const res = await api.post('/auth/register', {
+        ...formData,
+        inviteCode: formData.role === 'teacher' ? formData.inviteCode : undefined,
+      });
       localStorage.setItem('token', res.data.token);
       localStorage.setItem('user', JSON.stringify(res.data.user));
       navigate('/dashboard');
@@ -107,6 +110,20 @@ export default function Register() {
                 />
               </div>
             </div>
+
+            {formData.role === 'teacher' && (
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-1.5 ml-1">Teacher Invite Code</label>
+                <input
+                  type="text"
+                  required
+                  className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+                  placeholder="Code provided by your administrator"
+                  value={formData.inviteCode}
+                  onChange={(e) => setFormData({ ...formData, inviteCode: e.target.value })}
+                />
+              </div>
+            )}
           </div>
 
           <button

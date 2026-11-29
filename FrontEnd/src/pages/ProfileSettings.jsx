@@ -5,8 +5,9 @@ import api from '../utils/api';
 import * as LucideIcons from 'lucide-react';
 
 // Safe Icon Component to prevent "undefined component" crashes
+const FallbackIcon = () => <span aria-hidden="true" />;
 const Icon = ({ name, className = "w-4 h-4" }) => {
-  const Component = LucideIcons[name] || LucideIcons.Globe || (() => <div className={className} />);
+  const Component = LucideIcons[name] || LucideIcons.Globe || FallbackIcon;
   return <Component className={className} />;
 };
 
@@ -55,7 +56,7 @@ export default function ProfileSettings() {
       showToast("Profile updated successfully!", "success");
       navigate(`/user/${user._id}`);
     } catch (err) {
-      showToast("Failed to update profile", "error");
+      showToast(err.response?.data?.message || "Failed to update profile", "error");
     } finally {
       setLoading(false);
     }

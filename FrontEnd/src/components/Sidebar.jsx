@@ -4,36 +4,20 @@ import {
   GraduationCap,
   Home,
   LogOut,
-  Menu,
   PlusCircle,
   Search,
   Settings,
   UserPlus,
-  X,
-  LayoutDashboard,
-  ClipboardList,
-  BookOpenCheck,
-  Users,
-  FileEdit,
-  Zap,
   BarChart3,
-  Compass,
-  Bell,
-  MoreHorizontal,
-  Bookmark,
-  Calendar,
-  Layers,
+  BookOpenCheck,
 } from "lucide-react";
-import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 
-export default function Sidebar({ user, onLogout, isOpen, onClose }) {
-  const navigate = useNavigate();
-
-  const NavItem = ({ to, icon, label, badge, color = "indigo" }) => (
+function NavItem({ to, icon, label, badge, onClick }) {
+  return (
     <NavLink
       to={to}
-      onClick={onClose}
+      onClick={onClick}
       className={({ isActive }) =>
         `group flex items-center gap-3 px-2 py-2 rounded-xl font-medium text-[14px] transition-all duration-200 ${
           isActive
@@ -42,9 +26,7 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
         }`
       }
     >
-      <div className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
-        to === window.location.pathname ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-500 group-hover:bg-slate-200"
-      }`}>
+      <div className="w-9 h-9 rounded-lg flex items-center justify-center transition-colors bg-slate-100 text-slate-500 group-hover:bg-slate-200">
         {icon}
       </div>
       <span className="flex-1 truncate font-semibold tracking-tight">{label}</span>
@@ -55,18 +37,28 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
       )}
     </NavLink>
   );
+}
 
-  const SectionLabel = ({ children }) => (
+function SectionLabel({ children }) {
+  return (
     <div className="flex items-center justify-between px-2 pt-6 pb-2">
-      <p className="text-[12px] font-bold text-slate-400 uppercase tracking-wider uppercase tracking-widest">
+      <p className="text-[12px] font-bold text-slate-400 uppercase tracking-widest">
         {children}
       </p>
     </div>
   );
+}
+
+export default function Sidebar({ user, onLogout, isOpen, onClose }) {
+  const navigate = useNavigate();
+
+  const go = (path) => {
+    navigate(path);
+    onClose();
+  };
 
   return (
     <>
-      {/* Overlay */}
       {isOpen && (
         <div
           className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[55] md:hidden transition-all duration-300"
@@ -74,17 +66,11 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
         />
       )}
 
-      {/* Main Sidebar */}
       <aside
-        className={`
-          fixed top-0 md:left-0 h-screen w-[320px] z-[58]
-          bg-[#F7F8FA] border-l md:border-r border-slate-200/60
-          flex flex-col overflow-hidden
-          transition-all duration-400 cubic-bezier(0.4, 0, 0.2, 1)
-          ${isOpen ? "right-0 translate-x-0" : "right-0 translate-x-full md:translate-x-0"}
-        `}
+        className={`fixed top-0 md:left-0 h-screen w-[320px] z-[58] bg-[#F7F8FA] border-l md:border-r border-slate-200/60 flex flex-col overflow-hidden transition-all duration-300 ${
+          isOpen ? "right-0 translate-x-0" : "right-0 translate-x-full md:translate-x-0"
+        }`}
       >
-        {/* Top Branding & Profile Area */}
         <div className="bg-white px-6 py-6 border-b border-slate-100 shadow-sm">
           <div className="flex items-center gap-3 mb-8">
             <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center">
@@ -93,9 +79,8 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
             <h1 className="text-xl font-black tracking-tighter text-slate-900">Scholiva</h1>
           </div>
 
-          {/* User Card - Facebook Style */}
-          <div 
-            onClick={() => { navigate(`/user/${user._id}`); onClose(); }}
+          <div
+            onClick={() => go(`/user/${user?._id}`)}
             className="flex items-center gap-4 p-2 -mx-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer group"
           >
             <div className="relative">
@@ -116,65 +101,38 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
           </div>
         </div>
 
-        {/* Scrollable Nav Area */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-1 custom-scrollbar">
-          
           <div className="space-y-1">
-            <NavItem
-              to="/feed"
-              icon={<Home className="w-5 h-5" />}
-              label="Home Feed"
-            />
+            <NavItem to="/feed" icon={<Home className="w-5 h-5" />} label="Home Feed" onClick={onClose} />
             <NavItem
               to="/search"
               icon={<Search className="w-5 h-5" />}
               label={user?.role === "student" ? "Faculty Directory" : "Academic Directory"}
+              onClick={onClose}
             />
           </div>
 
-          {/* Dynamic Shortcuts based on role */}
           <SectionLabel>Your Shortcuts</SectionLabel>
           <div className="space-y-1">
             {user?.role === "teacher" ? (
               <>
-                <NavItem
-                  to="/assessment-studio"
-                  icon={<PlusCircle className="w-5 h-5" />}
-                  label="Assessment Studio"
-                />
-                <NavItem
-                  to="/requests"
-                  icon={<UserPlus className="w-5 h-5" />}
-                  label="Student Requests"
-                />
+                <NavItem to="/assessment-studio" icon={<PlusCircle className="w-5 h-5" />} label="Assessment Studio" onClick={onClose} />
+                <NavItem to="/requests" icon={<UserPlus className="w-5 h-5" />} label="Student Requests" onClick={onClose} />
               </>
             ) : (
               <>
-                <NavItem
-                  to="/my-learning"
-                  icon={<BarChart3 className="w-5 h-5" />}
-                  label="Learning Insights"
-                />
-                <NavItem
-                  to="/quizzes"
-                  icon={<BookOpenCheck className="w-5 h-5" />}
-                  label="Exam Center"
-                />
+                <NavItem to="/my-learning" icon={<BarChart3 className="w-5 h-5" />} label="Learning Insights" onClick={onClose} />
+                <NavItem to="/quizzes" icon={<BookOpenCheck className="w-5 h-5" />} label="Exam Center" onClick={onClose} />
               </>
             )}
-            <NavItem
-              to="/classrooms"
-              icon={<GraduationCap className="w-5 h-5" />}
-              label="Virtual Classrooms"
-            />
+            <NavItem to="/classrooms" icon={<GraduationCap className="w-5 h-5" />} label="Virtual Classrooms" onClick={onClose} />
           </div>
         </div>
 
-        {/* Bottom Utility Card */}
         <div className="p-4 bg-white border-t border-slate-100 mt-auto shadow-[0_-4px_12px_rgba(0,0,0,0.02)]">
           <div className="grid grid-cols-2 gap-2 mb-4">
             <button
-              onClick={() => { navigate("/settings"); onClose(); }}
+              onClick={() => go("/settings")}
               className="flex flex-col items-center gap-1.5 py-3 rounded-2xl hover:bg-slate-50 text-slate-500 hover:text-indigo-600 transition-all border border-transparent hover:border-slate-100"
             >
               <Settings className="w-5 h-5" />
@@ -189,13 +147,12 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
             </button>
           </div>
 
-          {/* Developer Credit */}
           <div className="pt-2 text-center border-t border-slate-50">
             <p className="text-[9px] font-black text-slate-300 uppercase tracking-widest mb-2">Designed & Built By</p>
             <div className="flex items-center justify-center gap-4">
-              <a 
-                href="https://github.com/Shamimreza01" 
-                target="_blank" 
+              <a
+                href="https://github.com/Shamimreza01"
+                target="_blank"
                 rel="noopener noreferrer"
                 className="text-slate-400 hover:text-slate-900 transition-colors"
                 title="Md Shamim Reza - GitHub"
@@ -205,9 +162,9 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
                 </div>
               </a>
               <p className="text-[11px] font-black text-slate-800 tracking-tight">Shamim Reza</p>
-              <a 
-                href="https://www.linkedin.com/in/shamimreza01/" 
-                target="_blank" 
+              <a
+                href="https://www.linkedin.com/in/shamimreza01/"
+                target="_blank"
                 rel="noopener noreferrer"
                 className="text-slate-400 hover:text-blue-600 transition-colors"
                 title="Md Shamim Reza - LinkedIn"

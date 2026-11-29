@@ -1,13 +1,14 @@
-import { useState, useEffect } from "react";
-import { Search, User, Mail, GraduationCap, Users, Filter, ChevronRight, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Search, Mail, GraduationCap, Users, ChevronRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import api from "../utils/api";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import UserSkeleton from "../components/Directory/UserSkeleton";
 
 export default function UserSearch() {
   const { user: currentUser } = useOutletContext();
-  const [query, setQuery] = useState("");
+  const [searchParams] = useSearchParams();
+  const [query, setQuery] = useState(searchParams.get("q") || "");
   const [role, setRole] = useState(currentUser?.role === "student" ? "teacher" : ""); // Students only see teachers
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -15,29 +16,28 @@ export default function UserSearch() {
 
   const isStudent = currentUser?.role === "student";
 
-  useEffect(() => {
-    const delayDebounceFn = setTimeout(() => {
-      // Fetch if there's a query OR if it's a student (who should see teachers by default)
-      if (query.length >= 2 || (query.length === 0)) {
-        handleSearch();
-      }
-    }, 400);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [query, role]);
-
-  const handleSearch = async () => {
+  const handleSearch = useCallback(async () => {
     setLoading(true);
     try {
-      // Role is already constrained by the state initialization and UI hiding for students
-      const res = await api.get(`/users/search?query=${query}&role=${role}`);
+      const params = new URLSearchParams();
+      if (query.trim()) params.set("query", query.trim());
+      if (role) params.set("role", role);
+      const res = await api.get(`/users/search?${params.toString()}`);
       setUsers(res.data);
     } catch (err) {
-      console.error(err);
+      console.error("Could not search users", err);
     } finally {
       setLoading(false);
     }
-  };
+  }, [query, role]);
+
+  useEffect(() => {
+    const delayDebounceFn = setTimeout(() => {
+      // Fetch if there's a query OR if it's a student (who should see teachers by default)
+      if (query.length >= 2 || query.length === 0) handleSearch();
+    }, 400);
+    return () => clearTimeout(delayDebounceFn);
+  }, [query, role, handleSearch]);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] pb-12">

@@ -14,7 +14,7 @@ import {
   UserMinus,
   Users,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import PostCard from "../components/Feed/PostCard";
 import Modal from "../components/UI/Modal";
@@ -41,11 +41,7 @@ export default function ClassroomDetail() {
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
 
-  useEffect(() => {
-    fetchData();
-  }, [id]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       // Fetch classroom details first
       const classRes = await api.get(`/classrooms/${id}`);
@@ -68,7 +64,11 @@ export default function ClassroomDetail() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id, showToast, navigate]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const handleJoinSubmit = async (e) => {
     e.preventDefault();
@@ -96,7 +96,7 @@ export default function ClassroomDetail() {
       setSelectedRequest(null);
       fetchData();
     } catch (err) {
-      showToast("Action failed", "error");
+      showToast(err.response?.data?.message || "Action failed", "error");
     } finally {
       setActionLoading(false);
     }

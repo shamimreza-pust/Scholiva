@@ -9,5 +9,6 @@ router.get('/my', auth, checkRole(['student']), submissionController.getMySubmis
 router.get('/my-quiz/:quizId', auth, checkRole(['student']), submissionController.getMySubmissionByQuiz);
 router.get('/details/:id', auth, submissionController.getSubmissionById);
 router.get('/quiz/:quizId', auth, checkRole(['teacher']), submissionController.getQuizSubmissions);
+router.put('/:id/grade/:questionIndex', auth, checkRole(['teacher']), submissionController.gradeShortAnswer);
 
 export default router;

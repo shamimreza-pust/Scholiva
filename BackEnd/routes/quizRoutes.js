@@ -9,5 +9,6 @@ router.get('/', auth, quizController.getQuizzes);
 router.get('/teacher', auth, checkRole(['teacher']), quizController.getTeacherQuizzes);
 router.get('/:id', auth, quizController.getQuizById);
 router.put('/:id', auth, checkRole(['teacher']), quizController.updateQuiz);
+router.delete('/:id', auth, checkRole(['teacher']), quizController.deleteQuiz);
 
 export default router;

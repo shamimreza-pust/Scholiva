@@ -12,7 +12,7 @@ import {
   Trash2,
   Lock,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../utils/api";
 import { useToast } from "../context/ToastContext";
@@ -34,21 +34,16 @@ export default function CreateQuiz() {
   const [showBulk, setShowBulk] = useState(false);
   const [loading, setLoading] = useState(!!id);
 
-  useEffect(() => {
-    fetchClassrooms();
-    if (id) fetchQuizDetails();
-  }, [id]);
-
-  const fetchClassrooms = async () => {
+  const fetchClassrooms = useCallback(async () => {
     try {
       const res = await api.get("/classrooms");
       setClassrooms(res.data);
-    } catch (err) {
+    } catch {
       console.error("Failed to fetch classrooms");
     }
-  };
+  }, []);
 
-  const fetchQuizDetails = async () => {
+  const fetchQuizDetails = useCallback(async () => {
     try {
       const res = await api.get(`/quizzes/${id}`);
       const q = res.data;
@@ -59,11 +54,16 @@ export default function CreateQuiz() {
       setVisibility(q.visibility);
       if (q.classroomId) setClassroomId(q.classroomId);
       setLoading(false);
-    } catch (err) {
+    } catch {
       showToast("Failed to load quiz details", "error");
       navigate("/dashboard");
     }
-  };
+  }, [id, showToast, navigate]);
+
+  useEffect(() => {
+    fetchClassrooms();
+    if (id) fetchQuizDetails();
+  }, [id, fetchClassrooms, fetchQuizDetails]);
 
   const handleAddQuestion = () => {
     setQuestions([
@@ -113,17 +113,35 @@ export default function CreateQuiz() {
       setQuestions([...questions, ...validated]);
       setShowBulk(false);
       setBulkText("");
-    } catch (err) {
+    } catch {
       showToast("Invalid JSON format. Check the sample.", "warning");
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!title.trim()) return showToast("Quiz title is required", "error");
+    if (!Number.isFinite(Number(duration)) || Number(duration) <= 0) {
+      return showToast("Duration must be a positive number of seconds", "error");
+    }
+    if (questions.some((q) => !q.question.trim() || !q.answer.trim())) {
+      return showToast("Every question needs text and a correct answer", "error");
+    }
+    if (
+      questions.some(
+        (q) => q.type === "mcq" && q.options.filter((o) => o.trim()).length < 2,
+      )
+    ) {
+      return showToast("Multiple-choice questions need at least two options", "error");
+    }
+    if (visibility === "private" && !classroomId) {
+      return showToast("Select a classroom for a private quiz", "error");
+    }
+
     const payload = {
-      title,
-      duration,
-      negativeMarking,
+      title: title.trim(),
+      duration: Number(duration),
+      negativeMarking: Number(negativeMarking) || 0,
       questions,
       visibility,
       classroomId: visibility === "private" ? classroomId : null,
@@ -137,7 +155,7 @@ export default function CreateQuiz() {
       showToast(id ? "Quiz updated!" : "Quiz published!", "success");
       navigate("/assessment-studio");
     } catch (err) {
-      showToast("Failed to save quiz", "error");
+      showToast(err.response?.data?.message || "Failed to save quiz", "error");
     }
   };
 

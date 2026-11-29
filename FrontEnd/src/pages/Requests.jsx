@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { useToast } from '../context/ToastContext';
@@ -14,16 +14,18 @@ export default function Requests() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (user.role === 'teacher') fetchClassrooms();
-  }, []);
-
-  const fetchClassrooms = async () => {
+  const fetchClassrooms = useCallback(async () => {
     try {
       const res = await api.get('/classrooms');
       setClassrooms(res.data);
-    } catch (err) { console.error(err); }
-  };
+    } catch {
+      console.error('Could not load classrooms');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user.role === 'teacher') fetchClassrooms();
+  }, [user.role, fetchClassrooms]);
 
   const executeAction = async () => {
     if (!pendingAction) return;
@@ -33,14 +35,14 @@ export default function Requests() {
       if (type === 'connection') {
         await api.post('/users/requests', { studentId: id, action });
       } else {
-        await api.post(`/classrooms/${extraId}/requests`, { studentId: id, action });
+        await api.post(`/classrooms/${extraId}/handle-request`, { studentId: id, action });
       }
       fetchProfile();
       if (pendingAction.type === 'classroom') fetchClassrooms();
       showToast(`Request ${pendingAction.action}ed`, "success");
       setPendingAction(null);
-    } catch (err) { 
-      showToast("Action failed", "error"); 
+    } catch (err) {
+      showToast(err.response?.data?.message || "Action failed", "error");
     } finally {
       setLoading(false);
     }

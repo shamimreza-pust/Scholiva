@@ -1,24 +1,15 @@
-import { 
-  Image, 
-  MessageSquarePlus, 
-  PlusCircle, 
-  Send, 
-  Home, 
-  GraduationCap, 
-  Users, 
-  Zap, 
-  Settings 
-} from "lucide-react";
-import { useEffect, useState, useRef, useCallback } from "react";
-import { useOutletContext, useNavigate } from "react-router-dom";
+import { Image, PlusCircle, Send } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useOutletContext } from "react-router-dom";
 import PostCard from "../components/Feed/PostCard";
 import PostSkeleton from "../components/Feed/PostSkeleton";
 import Modal from "../components/UI/Modal";
+import { useToast } from "../context/ToastContext";
 import api from "../utils/api";
 
 export default function Feed() {
   const { user } = useOutletContext();
-  const navigate = useNavigate();
+  const { showToast } = useToast();
   const [posts, setPosts] = useState([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
@@ -30,25 +21,8 @@ export default function Feed() {
   const [visibility, setVisibility] = useState("public");
   const [classroomId, setClassroomId] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
-  
-  const observer = useRef();
-  const lastPostRef = useCallback((node) => {
-    if (loading || loadingMore) return;
-    if (observer.current) observer.current.disconnect();
-    observer.current = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting && hasMore) {
-        fetchMorePosts();
-      }
-    });
-    if (node) observer.current.observe(node);
-  }, [loading, loadingMore, hasMore]);
 
-  useEffect(() => {
-    fetchInitialPosts();
-    if (user.role === "teacher") fetchClassrooms();
-  }, []);
-
-  const fetchInitialPosts = async () => {
+  const fetchPosts = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get("/posts?page=1&limit=10");
@@ -56,13 +30,14 @@ export default function Feed() {
       setHasMore(res.data.hasMore);
       setPage(1);
     } catch (err) {
-      console.error(err);
+      console.error("Could not load posts", err);
+      showToast("Could not load the feed", "error");
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
-  const fetchMorePosts = async () => {
+  const fetchMorePosts = useCallback(async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
     try {
@@ -72,20 +47,38 @@ export default function Feed() {
       setHasMore(res.data.hasMore);
       setPage(nextPage);
     } catch (err) {
-      console.error(err);
+      console.error("Could not load more posts", err);
     } finally {
       setLoadingMore(false);
     }
-  };
+  }, [loadingMore, hasMore, page]);
 
-  const fetchClassrooms = async () => {
+  const fetchClassrooms = useCallback(async () => {
     try {
       const res = await api.get("/classrooms");
       setClassrooms(res.data);
     } catch (err) {
-      console.error(err);
+      console.error("Could not load classrooms", err);
     }
-  };
+  }, []);
+
+  const observer = useRef();
+  const lastPostRef = useCallback(
+    (node) => {
+      if (loading || loadingMore) return;
+      if (observer.current) observer.current.disconnect();
+      observer.current = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting && hasMore) fetchMorePosts();
+      });
+      if (node) observer.current.observe(node);
+    },
+    [loading, loadingMore, hasMore, fetchMorePosts],
+  );
+
+  useEffect(() => {
+    fetchPosts();
+    if (user?.role === "teacher") fetchClassrooms();
+  }, [fetchPosts, fetchClassrooms, user?.role]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -100,8 +93,9 @@ export default function Feed() {
       setContent("");
       setIsModalOpen(false);
       fetchPosts();
+      showToast("Post published", "success");
     } catch (err) {
-      alert("Failed to post");
+      showToast(err.response?.data?.message || "Failed to publish post", "error");
     }
   };
 
@@ -110,9 +104,8 @@ export default function Feed() {
       await api.delete(`/posts/${id}`);
       fetchPosts();
       showToast("Post deleted", "success");
-      fetchPosts();
-    } catch (err) {
-      showToast("Failed to delete", "error");
+    } catch {
+      showToast("Failed to delete post", "error");
     }
   };
 
@@ -121,7 +114,7 @@ export default function Feed() {
       await api.put(`/posts/${id}/interact`, { type });
       fetchPosts();
     } catch (err) {
-      console.error(err);
+      console.error("Could not update interaction", err);
     }
   };
 
@@ -129,8 +122,9 @@ export default function Feed() {
     try {
       await api.put(`/posts/${id}/share`);
       fetchPosts();
+      showToast("Post shared", "success");
     } catch (err) {
-      console.error(err);
+      showToast(err.response?.data?.message || "Failed to share post", "error");
     }
   };
 
@@ -138,7 +132,7 @@ export default function Feed() {
     try {
       await api.post(`/posts/${postId}/comment`, { content: commentContent });
       fetchPosts();
-    } catch (err) {
+    } catch {
       showToast("Failed to comment", "error");
     }
   };
@@ -146,33 +140,27 @@ export default function Feed() {
   const handleDeleteComment = async (postId, commentId) => {
     try {
       await api.delete(`/posts/${postId}/comment/${commentId}`);
-      showToast("Comment deleted", "success");
       fetchPosts();
-    } catch (err) {
+      showToast("Comment deleted", "success");
+    } catch {
       showToast("Failed to delete comment", "error");
     }
   };
 
   return (
     <div className="max-w-2xl mx-auto space-y-6 pb-20">
-      {/* --- CREATE POST TRIGGER (Teacher Only) --- */}
-      {user.role === "teacher" && (
+      {user?.role === "teacher" && (
         <div className="bg-white rounded-[24px] md:rounded-[32px] p-3 md:p-4 shadow-[0_4px_20px_rgb(0,0,0,0.03)] border border-slate-100 mb-8 group hover:border-indigo-100 transition-all duration-300">
           <div className="flex gap-3 md:gap-4 items-center">
             <div className="relative shrink-0">
               <div className="w-10 h-10 md:w-11 md:h-11 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-black text-lg shadow-lg shadow-indigo-100 overflow-hidden">
                 {user.profilePicture ? (
-                  <img
-                    src={user.profilePicture}
-                    alt={user.name}
-                    className="w-full h-full object-cover"
-                  />
+                  <img src={user.profilePicture} alt={user.name} className="w-full h-full object-cover" />
                 ) : (
-                  user.name[0]
+                  user.name?.[0]
                 )}
               </div>
             </div>
-            
             <div className="flex-1 flex items-center bg-slate-50/80 hover:bg-white border border-slate-100 hover:border-indigo-200 hover:shadow-sm rounded-2xl transition-all overflow-hidden pr-2">
               <button
                 onClick={() => setIsModalOpen(true)}
@@ -180,16 +168,15 @@ export default function Feed() {
               >
                 Share an academic insight...
               </button>
-              
               <div className="flex items-center gap-1">
-                <button 
+                <button
                   onClick={() => setIsModalOpen(true)}
                   className="p-2 text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-lg transition-colors"
                   title="Media"
                 >
                   <Image className="w-4.5 h-4.5" />
                 </button>
-                <button 
+                <button
                   onClick={() => setIsModalOpen(true)}
                   className="p-2 text-slate-400 hover:text-indigo-500 hover:bg-indigo-50 rounded-lg transition-colors"
                   title="Quiz"
@@ -202,29 +189,18 @@ export default function Feed() {
         </div>
       )}
 
-      {/* --- CREATE POST MODAL --- */}
-      <Modal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Create Academic Post"
-      >
+      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Create Academic Post">
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="flex items-center gap-3 mb-6">
             <div className="w-11 h-11 rounded-full bg-indigo-50 flex items-center justify-center text-indigo-600 font-black overflow-hidden border border-slate-100">
-              {user.profilePicture ? (
-                <img
-                  src={user.profilePicture}
-                  alt=""
-                  className="w-full h-full object-cover"
-                />
+              {user?.profilePicture ? (
+                <img src={user.profilePicture} alt="" className="w-full h-full object-cover" />
               ) : (
-                user.name[0]
+                user?.name?.[0]
               )}
             </div>
             <div>
-              <p className="font-bold text-slate-900 text-sm leading-tight">
-                {user.name}
-              </p>
+              <p className="font-bold text-slate-900 text-sm leading-tight">{user?.name}</p>
               <div className="flex gap-2 mt-1">
                 <select
                   value={visibility}
@@ -235,7 +211,6 @@ export default function Feed() {
                   <option value="protected">👥 Connections</option>
                   <option value="private">🔒 Private (Room)</option>
                 </select>
-
                 {visibility === "private" && (
                   <select
                     required
@@ -245,9 +220,7 @@ export default function Feed() {
                   >
                     <option value="">Select Room</option>
                     {classrooms.map((c) => (
-                      <option key={c._id} value={c._id}>
-                        {c.name}
-                      </option>
+                      <option key={c._id} value={c._id}>{c.name}</option>
                     ))}
                   </select>
                 )}
@@ -263,15 +236,13 @@ export default function Feed() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
-
           <textarea
             required
-            placeholder={`What's on your academic mind, ${user.name.split(" ")[0]}?`}
+            placeholder={`What's on your academic mind, ${user?.name?.split(" ")[0] || "there"}?`}
             className="w-full min-h-[150px] text-slate-700 placeholder:text-slate-400 outline-none border-none focus:ring-0 px-0 resize-none text-lg"
             value={content}
             onChange={(e) => setContent(e.target.value)}
           />
-
           <div className="pt-4 border-t border-slate-100">
             <button
               type="submit"
@@ -293,29 +264,24 @@ export default function Feed() {
           </>
         ) : (
           <>
-            {posts.map((post, index) => {
-              const isLastPost = posts.length === index + 1;
-              return (
-                <div key={post._id} ref={isLastPost ? lastPostRef : null}>
-                  <PostCard
-                    post={post}
-                    user={user}
-                    onDelete={handleDelete}
-                    onInteract={handleInteract}
-                    onShare={handleShare}
-                    onComment={handleComment}
-                    onDeleteComment={handleDeleteComment}
-                  />
-                </div>
-              );
-            })}
-
+            {posts.map((post, index) => (
+              <div key={post._id} ref={posts.length === index + 1 ? lastPostRef : null}>
+                <PostCard
+                  post={post}
+                  user={user}
+                  onDelete={handleDelete}
+                  onInteract={handleInteract}
+                  onShare={handleShare}
+                  onComment={handleComment}
+                  onDeleteComment={handleDeleteComment}
+                />
+              </div>
+            ))}
             {loadingMore && (
               <div className="py-8 flex justify-center">
                 <div className="w-8 h-8 border-4 border-indigo-600/20 border-t-indigo-600 rounded-full animate-spin" />
               </div>
             )}
-
             {!hasMore && posts.length > 0 && (
               <div className="py-12 text-center">
                 <div className="w-12 h-1 bg-slate-100 mx-auto rounded-full mb-4" />
@@ -324,7 +290,6 @@ export default function Feed() {
                 </p>
               </div>
             )}
-
             {posts.length === 0 && (
               <div className="text-center py-20 bg-slate-100/50 rounded-[40px] border-2 border-dashed border-slate-200">
                 <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">
@@ -338,21 +303,3 @@ export default function Feed() {
     </div>
   );
 }
-
-function PostTriggerAction({ icon, label, onClick, color, bgColor }) {
-  return (
-    <button
-      onClick={onClick}
-      className="flex flex-col md:flex-row items-center justify-center gap-1.5 md:gap-3 px-2 py-3 rounded-2xl hover:bg-slate-50 transition-all group"
-    >
-      <div className={`p-2 md:p-2.5 rounded-xl ${bgColor} ${color} group-hover:scale-110 transition-transform`}>
-        {icon}
-      </div>
-      <span className="text-[11px] md:text-[14px] font-bold text-slate-500 group-hover:text-slate-900 transition-colors">
-        {label}
-      </span>
-    </button>
-  );
-}
-
-
