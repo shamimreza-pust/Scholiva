@@ -25,6 +25,10 @@ const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
 const QuizPage = lazy(() => import("./pages/QuizPage"));
 const ErrorPage = lazy(() => import("./pages/ErrorPage"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const Messages = lazy(() => import("./pages/Messages"));
+const Bookmarks = lazy(() => import("./pages/Bookmarks"));
+const PostDetail = lazy(() => import("./pages/PostDetail"));
 
 // Compact Loading State
 const PageLoader = () => (
@@ -177,6 +181,46 @@ const router = createBrowserRouter([
         element: (
           <Suspense fallback={<PageLoader />}>
             <Rankings />
+          </Suspense>
+        ),
+      },
+      {
+        path: "notifications",
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <Notifications />
+          </Suspense>
+        ),
+      },
+      {
+        path: "messages",
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <Messages />
+          </Suspense>
+        ),
+      },
+      {
+        path: "messages/:conversationId",
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <Messages />
+          </Suspense>
+        ),
+      },
+      {
+        path: "bookmarks",
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <Bookmarks />
+          </Suspense>
+        ),
+      },
+      {
+        path: "post/:id",
+        element: (
+          <Suspense fallback={<PageLoader />}>
+            <PostDetail />
           </Suspense>
         ),
       },

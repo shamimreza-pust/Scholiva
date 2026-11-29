@@ -14,18 +14,27 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: true, minlength: 6 },
     role: { type: String, enum: ["student", "teacher"], default: "student" },
     profilePicture: { type: String, default: "" },
+    coverPicture: { type: String, default: "" },
     bio: { type: String, default: "", maxlength: 500 },
     education: { type: String, default: "", maxlength: 200 },
+    location: { type: String, default: "", maxlength: 100 },
     socialLinks: {
       twitter: { type: String, default: "" },
       linkedin: { type: String, default: "" },
       github: { type: String, default: "" },
     },
+    // Mutual, request-approved connections (kept for classroom/privacy rules).
     connections: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
     pendingConnections: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    // One-way social graph.
+    followers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    following: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    bookmarks: [{ type: mongoose.Schema.Types.ObjectId, ref: "Post" }],
   },
   { timestamps: true },
 );
+
+userSchema.index({ name: "text", email: "text" });
 
 userSchema.pre("save", async function (next) {
   if (!this.isModified("password")) return next();

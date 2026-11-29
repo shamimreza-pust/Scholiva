@@ -22,6 +22,18 @@ npm start                 # production
 | `CLOUDINARY_*` | no | Needed only for profile picture uploads |
 | `TEACHER_INVITE_CODE` | no | Set to allow teacher signups with a matching invite code |
 
+## Social API
+
+| Resource | Endpoints |
+|---|---|
+| Posts | `GET/POST /api/posts`, `GET/PUT/DELETE /api/posts/:id`, `PUT /api/posts/:id/interact`, `PUT /api/posts/:id/share`, `PUT /api/posts/:id/bookmark`, `GET /api/posts/bookmarks`, `GET /api/posts/trending`, `POST /api/posts/:id/comment`, `DELETE /api/posts/:id/comment/:commentId` |
+| Feed views | `GET /api/posts?view=following|all`, `?hashtag=…`, `?author=…` |
+| People | `POST /api/users/:id/follow`, `GET /api/users/:id/followers`, `GET /api/users/:id/following`, `GET /api/users/suggestions`, `GET /api/users/:id/posts` |
+| Notifications | `GET /api/notifications`, `GET /api/notifications/unread`, `PUT /api/notifications/:id/read`, `PUT /api/notifications/read-all`, `DELETE /api/notifications/:id` |
+| Messaging | `GET/POST /api/messages`, `GET/POST /api/messages/:conversationId/messages`, `DELETE /api/messages/:conversationId` |
+
+Both teachers and students can publish posts. Visibility (`public`, `protected` for connections/following, `private` for classrooms) is enforced on every read and write.
+
 ## Design notes
 
 - Signup creates a `student`; teacher accounts require the server-side `TEACHER_INVITE_CODE`.

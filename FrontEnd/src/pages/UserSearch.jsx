@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import api from "../utils/api";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router-dom";
 import UserSkeleton from "../components/Directory/UserSkeleton";
+import FollowButton from "../components/Social/FollowButton";
 
 export default function UserSearch() {
   const { user: currentUser } = useOutletContext();
@@ -153,6 +154,19 @@ export default function UserSearch() {
                         </div>
                       )}
                     </div>
+                  </div>
+
+                  <div className="flex gap-2 mt-5 pt-4 border-t border-slate-100">
+                    <FollowButton userId={user._id} />
+                    <button
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        navigate(`/messages?user=${user._id}`);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-slate-100 text-slate-600 font-black text-xs hover:bg-slate-200"
+                    >
+                      Message
+                    </button>
                   </div>
                 </motion.div>
               ))}

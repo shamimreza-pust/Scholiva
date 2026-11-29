@@ -21,6 +21,14 @@ npm run dev
 | `npm run preview` | Preview the build |
 | `npm run lint` | ESLint (React, React Hooks, Fast Refresh rules) |
 
+## Social features
+
+- **Feed** — For you / Following / Saved tabs, hashtags, trending topics, image URLs, likes, dislikes, comments, shares, bookmarks, post editing and deletion.
+- **People** — follow/unfollow, follower/following lists, suggested people, rich profiles with cover images, location, social links, counts and profile tabs.
+- **Notifications** — in-app activity feed with unread badge, filters, mark-as-read and cleanup.
+- **Messages** — 1:1 conversations with unread counts, polling and a people picker.
+- Both roles can create posts; teachers additionally get classroom-only visibility.
+
 ## Notes
 
 - Routes are lazy-loaded; the PDF libraries are imported on demand.

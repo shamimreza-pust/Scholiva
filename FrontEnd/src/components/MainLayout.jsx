@@ -8,12 +8,16 @@ import {
   Settings,
   Search,
   Menu,
+  Bell,
+  MessageSquare,
 } from "lucide-react";
 import api from "../utils/api";
 import { clearSession } from "../utils/auth";
+import { useSocial } from "../context/SocialContext";
 import Sidebar from "./Sidebar";
 
 export default function MainLayout() {
+  const { unreadNotifications, unreadMessages } = useSocial();
   const [user, setUser] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -121,6 +125,20 @@ export default function MainLayout() {
                 active={location.pathname === "/search"}
                 onClick={() => navigate("/search")}
               />
+              <NavIcon
+                icon={<MessageSquare className="w-5 h-5" />}
+                label="Messages"
+                active={location.pathname.startsWith("/messages")}
+                badge={unreadMessages}
+                onClick={() => navigate("/messages")}
+              />
+              <NavIcon
+                icon={<Bell className="w-5 h-5" />}
+                label="Notifications"
+                active={location.pathname === "/notifications"}
+                badge={unreadNotifications}
+                onClick={() => navigate("/notifications")}
+              />
               {user.role === "teacher" ? (
                 <NavIcon
                   icon={<Zap className="w-5 h-5" />}
@@ -167,7 +185,7 @@ export default function MainLayout() {
   );
 }
 
-function NavIcon({ icon, label, active, onClick }) {
+function NavIcon({ icon, label, active, onClick, badge = 0 }) {
   return (
     <button
       onClick={onClick}
@@ -179,6 +197,11 @@ function NavIcon({ icon, label, active, onClick }) {
       <div className={`${active ? "scale-110" : "group-hover:scale-110"} transition-all`}>
         {icon}
       </div>
+      {badge > 0 && (
+        <span className="absolute top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
+          {badge > 9 ? "9+" : badge}
+        </span>
+      )}
       <div className={`absolute bottom-1 w-1 h-1 rounded-full bg-indigo-600 transition-all ${
         active ? "opacity-100 scale-100" : "opacity-0 scale-0"
       }`} />

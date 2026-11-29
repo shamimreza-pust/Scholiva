@@ -3,6 +3,7 @@ import Quiz from "../models/Quiz.js";
 import Submission from "../models/Submission.js";
 import User from "../models/User.js";
 import { canAccessQuiz, isQuizOwner, stripAnswers } from "../utils/access.js";
+import { notifyMany } from "../utils/notify.js";
 import { isObjectId, validateQuizPayload } from "../utils/validation.js";
 
 const ensureClassroomOwnership = async (classroomId, userId) => {
@@ -28,6 +29,16 @@ export const createQuiz = async (req, res) => {
     }
 
     const quiz = await Quiz.create({ ...value, teacher: req.user.id });
+    const teacher = await User.findById(req.user.id).select("followers name");
+    await notifyMany({
+      recipients: teacher?.followers || [],
+      actor: req.user.id,
+      type: "post",
+      entity: "Quiz",
+      entityId: quiz._id,
+      message: `${teacher?.name || "A teacher"} published a new quiz: ${quiz.title}`,
+      url: `/quiz/${quiz._id}`,
+    });
     return res.status(201).json(quiz);
   } catch (err) {
     console.error("[createQuiz]", err);

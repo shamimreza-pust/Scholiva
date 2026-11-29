@@ -10,8 +10,12 @@ import {
   UserPlus,
   BarChart3,
   BookOpenCheck,
+  MessageSquare,
+  Bell,
+  Bookmark,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
+import { useSocial } from "../context/SocialContext";
 
 function NavItem({ to, icon, label, badge, onClick }) {
   return (
@@ -51,6 +55,7 @@ function SectionLabel({ children }) {
 
 export default function Sidebar({ user, onLogout, isOpen, onClose }) {
   const navigate = useNavigate();
+  const { unreadNotifications, unreadMessages } = useSocial();
 
   const go = (path) => {
     navigate(path);
@@ -126,6 +131,13 @@ export default function Sidebar({ user, onLogout, isOpen, onClose }) {
               </>
             )}
             <NavItem to="/classrooms" icon={<GraduationCap className="w-5 h-5" />} label="Virtual Classrooms" onClick={onClose} />
+          </div>
+
+          <SectionLabel>Social</SectionLabel>
+          <div className="space-y-1">
+            <NavItem to="/messages" icon={<MessageSquare className="w-5 h-5" />} label="Messages" badge={unreadMessages || null} onClick={onClose} />
+            <NavItem to="/notifications" icon={<Bell className="w-5 h-5" />} label="Notifications" badge={unreadNotifications || null} onClick={onClose} />
+            <NavItem to="/bookmarks" icon={<Bookmark className="w-5 h-5" />} label="Saved Posts" onClick={onClose} />
           </div>
         </div>
 

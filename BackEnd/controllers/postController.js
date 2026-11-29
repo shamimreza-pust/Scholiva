@@ -1,53 +1,58 @@
 import Classroom from "../models/Classroom.js";
+import Notification from "../models/Notification.js";
 import Post from "../models/Post.js";
 import User from "../models/User.js";
+import { buildFeedQuery, canAccessPost } from "../utils/feed.js";
+import { notify, notifyFollowers } from "../utils/notify.js";
 import { isObjectId, parsePagination } from "../utils/validation.js";
 
-/** Build one feed query that works for both roles (plus the user's own posts). */
-const buildFeedQuery = async (user) => {
-  const classroomField = user.role === "teacher" ? "teacher" : "students";
-  const classrooms = await Classroom.find({ [classroomField]: user.id }).select("_id");
-  return {
-    $or: [
-      { teacher: user.id },
-      { visibility: "public" },
-      { visibility: "protected", teacher: { $in: user.connections || [] } },
-      { visibility: "private", classroomId: { $in: classrooms.map((c) => c._id) } },
-    ],
-  };
+const POPULATE = [
+  { path: "teacher", select: "name role profilePicture" },
+  { path: "classroomId", select: "name" },
+  { path: "parentPost", populate: { path: "teacher", select: "name" } },
+  { path: "comments.user", select: "name profilePicture" },
+];
+
+const parseHashtags = (content = "") =>
+  [
+    ...new Set(
+      (String(content).match(/#[\p{L}\p{N}_]{1,30}/gu) || []).map((tag) =>
+        tag.slice(1).toLowerCase(),
+      ),
+    ),
+  ].slice(0, 10);
+
+const parseMedia = (media) => {
+  if (!Array.isArray(media)) return [];
+  return media
+    .filter(
+      (url) =>
+        typeof url === "string" &&
+        url.length <= 500 &&
+        /^https?:\/\//i.test(url),
+    )
+    .slice(0, 4);
 };
 
-const canAccessPost = async (post, user) => {
-  if (String(post.teacher) === String(user.id)) return true;
-  if (!post.visibility || post.visibility === "public") return true;
+const postQuery = (query) =>
+  Post.find(query)
+    .sort({ createdAt: -1 })
+    .populate(POPULATE);
 
-  if (post.visibility === "protected") {
-    const dbUser = await User.findById(user.id).select("connections");
-    return Boolean(
-      dbUser &&
-        dbUser.connections.some((id) => String(id) === String(post.teacher)),
-    );
-  }
-  if (post.visibility === "private") {
-    if (!post.classroomId) return false;
-    const classroom = await Classroom.findById(post.classroomId).select(
-      "teacher students",
-    );
-    return Boolean(
-      classroom &&
-        (String(classroom.teacher) === String(user.id) ||
-          classroom.students.some((id) => String(id) === String(user.id))),
-    );
-  }
-  return false;
+/** Attach viewer-specific state to posts (bookmark flag). */
+export const decoratePosts = async (userId, posts) => {
+  const list = Array.isArray(posts) ? posts : [posts];
+  const user = await User.findById(userId).select("bookmarks");
+  const bookmarks = new Set((user?.bookmarks || []).map(String));
+  return list.map((post) => ({
+    ...post,
+    bookmarked: bookmarks.has(String(post._id)),
+  }));
 };
 
 export const createPost = async (req, res) => {
   try {
-    if (req.user.role !== "teacher") {
-      return res.status(403).json({ message: "Only teachers can create posts" });
-    }
-    const { title, content, visibility, classroomId } = req.body || {};
+    const { title, content, visibility, classroomId, media } = req.body || {};
     if (typeof title !== "string" || !title.trim() || title.length > 200) {
       return res.status(400).json({ message: "A valid title is required" });
     }
@@ -63,8 +68,12 @@ export const createPost = async (req, res) => {
         return res.status(400).json({ message: "A classroom is required for private posts" });
       }
       const classroom = await Classroom.findById(classroomId);
-      if (!classroom || String(classroom.teacher) !== String(req.user.id)) {
-        return res.status(403).json({ message: "Classroom not found or not owned by you" });
+      const isMember =
+        classroom &&
+        (String(classroom.teacher) === String(req.user.id) ||
+          classroom.students.some((id) => String(id) === String(req.user.id)));
+      if (!isMember) {
+        return res.status(403).json({ message: "You are not a member of this classroom" });
       }
     }
 
@@ -74,7 +83,11 @@ export const createPost = async (req, res) => {
       visibility: access,
       classroomId: access === "private" ? classroomId : null,
       teacher: req.user.id,
+      hashtags: parseHashtags(content),
+      media: parseMedia(media),
     });
+
+    await notifyFollowers(req.user.id, post);
     return res.status(201).json(post);
   } catch (err) {
     console.error("[createPost]", err);
@@ -84,26 +97,26 @@ export const createPost = async (req, res) => {
 
 export const getPosts = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select("connections role");
+    const user = await User.findById(req.user.id).select("role");
     if (!user) return res.status(401).json({ message: "User not found" });
 
     const { page, limit, skip } = parsePagination(req.query, 10, 50);
-    const query = await buildFeedQuery(user);
+    const view = ["all", "following", "bookmarks"].includes(req.query.view)
+      ? req.query.view
+      : "all";
+    const query = await buildFeedQuery(req.user, {
+      view,
+      hashtag: req.query.hashtag,
+      author: req.query.author,
+    });
 
     const [totalPosts, posts] = await Promise.all([
       Post.countDocuments(query),
-      Post.find(query)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .populate("teacher", "name role profilePicture")
-        .populate("classroomId", "name")
-        .populate({ path: "parentPost", populate: { path: "teacher", select: "name" } })
-        .populate("comments.user", "name profilePicture"),
+      postQuery(query).skip(skip).limit(limit).lean(),
     ]);
 
     return res.json({
-      posts,
+      posts: await decoratePosts(req.user.id, posts),
       currentPage: page,
       totalPages: Math.ceil(totalPosts / limit),
       hasMore: skip + posts.length < totalPosts,
@@ -111,6 +124,55 @@ export const getPosts = async (req, res) => {
   } catch (err) {
     console.error("[getPosts]", err);
     return res.status(500).json({ message: "Could not load posts" });
+  }
+};
+
+export const getPostById = async (req, res) => {
+  try {
+    if (!isObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid post id" });
+    }
+    const post = await Post.findById(req.params.id).populate(POPULATE);
+    if (!post) return res.status(404).json({ message: "Post not found" });
+    if (!(await canAccessPost(post, req.user))) {
+      return res.status(403).json({ message: "You cannot view this post" });
+    }
+    await Post.updateOne({ _id: post._id }, { $inc: { views: 1 } });
+    post.views += 1;
+    return res.json((await decoratePosts(req.user.id, post.toObject()))[0]);
+  } catch (err) {
+    console.error("[getPostById]", err);
+    return res.status(500).json({ message: "Could not load post" });
+  }
+};
+
+export const updatePost = async (req, res) => {
+  try {
+    if (!isObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid post id" });
+    }
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ message: "Post not found" });
+    if (String(post.teacher) !== String(req.user.id)) {
+      return res.status(403).json({ message: "Only the author can edit this post" });
+    }
+    const { title, content, media, visibility, classroomId } = req.body || {};
+    if (typeof title === "string" && title.trim()) post.title = title.trim().slice(0, 200);
+    if (typeof content === "string" && content.trim()) {
+      post.content = content.trim();
+      post.hashtags = parseHashtags(content);
+    }
+    if (media !== undefined) post.media = parseMedia(media);
+    if (visibility && ["public", "protected", "private"].includes(visibility)) {
+      post.visibility = visibility;
+      post.classroomId = visibility === "private" ? classroomId : null;
+    }
+    post.edited = true;
+    await post.save();
+    return res.json(post);
+  } catch (err) {
+    console.error("[updatePost]", err);
+    return res.status(500).json({ message: "Could not update post" });
   }
 };
 
@@ -145,9 +207,22 @@ export const sharePost = async (req, res) => {
       teacher: req.user.id,
       visibility: originalPost.visibility || "public",
       classroomId: originalPost.classroomId,
+      hashtags: originalPost.hashtags,
+      media: originalPost.media,
       isShared: true,
       parentPost: originalPost._id,
     });
+
+    await notify({
+      recipient: originalPost.teacher,
+      actor: req.user.id,
+      type: "share",
+      entity: "Post",
+      entityId: originalPost._id,
+      message: "shared your post",
+      url: `/post/${originalPost._id}`,
+    });
+    await notifyFollowers(req.user.id, repost);
 
     return res.status(201).json({ shares: originalPost.shares.length, repost });
   } catch (err) {
@@ -167,16 +242,96 @@ export const interactWithPost = async (req, res) => {
     }
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found" });
+    if (!(await canAccessPost(post, req.user))) {
+      return res.status(403).json({ message: "You cannot interact with this post" });
+    }
 
+    const alreadyActive = post[type === "like" ? "likes" : "dislikes"].some(
+      (id) => String(id) === String(req.user.id),
+    );
     post.likes = post.likes.filter((id) => String(id) !== String(req.user.id));
     post.dislikes = post.dislikes.filter((id) => String(id) !== String(req.user.id));
-    post[type === "like" ? "likes" : "dislikes"].push(req.user.id);
+    if (!alreadyActive) {
+      post[type === "like" ? "likes" : "dislikes"].push(req.user.id);
+    }
     await post.save();
+
+    if (!alreadyActive) {
+      const actor = await User.findById(req.user.id).select("name");
+      await notify({
+        recipient: post.teacher,
+        actor: req.user.id,
+        type,
+        entity: "Post",
+        entityId: post._id,
+        message: `${actor?.name || "Someone"} ${type === "like" ? "liked" : "disliked"} your post`,
+        url: `/post/${post._id}`,
+      });
+    }
 
     return res.json(post);
   } catch (err) {
     console.error("[interactWithPost]", err);
     return res.status(500).json({ message: "Could not update post" });
+  }
+};
+
+export const toggleBookmark = async (req, res) => {
+  try {
+    if (!isObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid post id" });
+    }
+    const post = await Post.findById(req.params.id).select("_id");
+    if (!post) return res.status(404).json({ message: "Post not found" });
+    const user = await User.findById(req.user.id);
+    const bookmarked = user.bookmarks.some((id) => String(id) === String(post._id));
+    if (bookmarked) {
+      user.bookmarks = user.bookmarks.filter((id) => String(id) !== String(post._id));
+    } else {
+      user.bookmarks.push(post._id);
+    }
+    await user.save();
+    return res.json({ bookmarked: !bookmarked, count: user.bookmarks.length });
+  } catch (err) {
+    console.error("[toggleBookmark]", err);
+    return res.status(500).json({ message: "Could not update bookmarks" });
+  }
+};
+
+export const getBookmarks = async (req, res) => {
+  try {
+    const { page, limit, skip } = parsePagination(req.query, 10, 50);
+    const query = await buildFeedQuery(req.user, { view: "bookmarks" });
+    const [total, posts] = await Promise.all([
+      Post.countDocuments(query),
+      postQuery(query).skip(skip).limit(limit).lean(),
+    ]);
+    return res.json({
+      posts: await decoratePosts(req.user.id, posts),
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+      hasMore: skip + posts.length < total,
+    });
+  } catch (err) {
+    console.error("[getBookmarks]", err);
+    return res.status(500).json({ message: "Could not load bookmarks" });
+  }
+};
+
+export const getTrendingHashtags = async (_req, res) => {
+  try {
+    const query = await buildFeedQuery(_req.user);
+    const tags = await Post.aggregate([
+      { $match: query },
+      { $unwind: "$hashtags" },
+      { $group: { _id: "$hashtags", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 20 },
+    ]);
+    return res.json(tags.map((t) => ({ tag: t._id, count: t.count })));
+  } catch (err) {
+    console.error("[getTrendingHashtags]", err);
+    return res.status(500).json({ message: "Could not load trending topics" });
   }
 };
 
@@ -191,14 +346,25 @@ export const addComment = async (req, res) => {
     }
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ message: "Post not found" });
+    if (!(await canAccessPost(post, req.user))) {
+      return res.status(403).json({ message: "You cannot comment on this post" });
+    }
 
     post.comments.push({ user: req.user.id, content: content.trim() });
     await post.save();
 
-    const updatedPost = await Post.findById(req.params.id).populate(
-      "comments.user",
-      "name profilePicture",
-    );
+    const actor = await User.findById(req.user.id).select("name");
+    await notify({
+      recipient: post.teacher,
+      actor: req.user.id,
+      type: "comment",
+      entity: "Post",
+      entityId: post._id,
+      message: `${actor?.name || "Someone"} commented on your post`,
+      url: `/post/${post._id}`,
+    });
+
+    const updatedPost = await Post.findById(req.params.id).populate("comments.user", "name profilePicture");
     return res.status(201).json(updatedPost);
   } catch (err) {
     console.error("[addComment]", err);
@@ -242,6 +408,8 @@ export const deletePost = async (req, res) => {
       return res.status(403).json({ message: "Unauthorized" });
     }
     await post.deleteOne();
+    await User.updateMany({ bookmarks: post._id }, { $pull: { bookmarks: post._id } });
+    await Notification.deleteMany({ entity: "Post", entityId: post._id });
     return res.json({ message: "Post deleted" });
   } catch (err) {
     console.error("[deletePost]", err);

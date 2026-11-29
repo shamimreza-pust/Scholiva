@@ -8,6 +8,8 @@ import mongoSanitize from "express-mongo-sanitize";
 
 import authRoutes from "./routes/authRoutes.js";
 import classroomRoutes from "./routes/classroomRoutes.js";
+import messageRoutes from "./routes/messageRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
 import postRoutes from "./routes/postRoutes.js";
 import quizRoutes from "./routes/quizRoutes.js";
 import submissionRoutes from "./routes/submissionRoutes.js";
@@ -81,6 +83,8 @@ app.use("/api/submissions", submissionRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/classrooms", classroomRoutes);
 app.use("/api/posts", postRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/messages", messageRoutes);
 
 app.get("/", (_req, res) => {
   res.send("Quiz App API is running...");

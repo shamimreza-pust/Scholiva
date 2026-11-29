@@ -1,10 +1,12 @@
 import { v2 as cloudinary } from "cloudinary";
 import multer from "multer";
 import Classroom from "../models/Classroom.js";
+import Post from "../models/Post.js";
 import Quiz from "../models/Quiz.js";
 import Submission from "../models/Submission.js";
 import User from "../models/User.js";
 import { stripAnswers } from "../utils/access.js";
+import { notify } from "../utils/notify.js";
 import { escapeRegex, isObjectId } from "../utils/validation.js";
 
 cloudinary.config({
@@ -24,7 +26,36 @@ const upload = multer({
   },
 });
 
-export const uploadMiddleware = upload.single("profilePicture");
+export const uploadMiddleware = upload.fields([
+  { name: "profilePicture", maxCount: 1 },
+  { name: "coverPicture", maxCount: 1 },
+]);
+
+/** Add public social stats to a user document without leaking private fields. */
+const withSocialStats = async (user, viewerId) => {
+  const obj = typeof user.toObject === "function" ? user.toObject() : { ...user };
+  delete obj.password;
+  delete obj.pendingConnections;
+  delete obj.followers;
+  delete obj.following;
+  delete obj.bookmarks;
+  return {
+    ...obj,
+    followersCount: (user.followers || []).length,
+    followingCount: (user.following || []).length,
+    connectionsCount: (user.connections || []).length,
+    postsCount: await Post.countDocuments({ teacher: user._id }),
+    isFollowing: (user.followers || []).some(
+      (id) => String(id) === String(viewerId),
+    ),
+    isConnected: (user.connections || []).some(
+      (id) => String(id) === String(viewerId),
+    ),
+    hasPendingConnection: (user.pendingConnections || []).some(
+      (id) => String(id) === String(viewerId),
+    ),
+  };
+};
 
 const cleanText = (value, maxLength) =>
   typeof value === "string" && value.trim().length <= maxLength
@@ -36,7 +67,7 @@ export const updateProfile = async (req, res) => {
     const current = await User.findById(req.user.id);
     if (!current) return res.status(404).json({ message: "User not found" });
 
-    const { name, bio, education, twitter, linkedin, github } = req.body || {};
+    const { name, bio, education, location, twitter, linkedin, github } = req.body || {};
     const updateData = {};
 
     if (name !== undefined) {
@@ -54,6 +85,11 @@ export const updateProfile = async (req, res) => {
       if (value === null) return res.status(400).json({ message: "Invalid education" });
       updateData.education = value;
     }
+    if (location !== undefined) {
+      const value = cleanText(location, 100);
+      if (value === null) return res.status(400).json({ message: "Invalid location" });
+      updateData.location = value;
+    }
 
     updateData.socialLinks = {
       twitter:
@@ -70,20 +106,25 @@ export const updateProfile = async (req, res) => {
           : current.socialLinks?.github || "",
     };
 
-    if (req.file) {
+    const files = req.files || {};
+    if (files.profilePicture?.[0] || files.coverPicture?.[0]) {
       const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } =
         process.env;
       if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
         return res
           .status(503)
-          .json({ message: "Profile picture uploads are not configured" });
+          .json({ message: "Image uploads are not configured" });
       }
-      const dataURI = `data:${req.file.mimetype};base64,${req.file.buffer.toString("base64")}`;
-      const result = await cloudinary.uploader.upload(dataURI, {
-        folder: "scholiva_profiles",
-        resource_type: "image",
-      });
-      updateData.profilePicture = result.secure_url;
+      for (const field of ["profilePicture", "coverPicture"]) {
+        const file = files[field]?.[0];
+        if (!file) continue;
+        const dataURI = `data:${file.mimetype};base64,${file.buffer.toString("base64")}`;
+        const result = await cloudinary.uploader.upload(dataURI, {
+          folder: "scholiva_profiles",
+          resource_type: "image",
+        });
+        updateData[field] = result.secure_url;
+      }
     }
 
     const updatedUser = await User.findByIdAndUpdate(
@@ -113,7 +154,7 @@ export const getProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select("-password");
     if (!user) return res.status(404).json({ message: "User not found" });
-    return res.json(user);
+    return res.json(await withSocialStats(user, req.user.id));
   } catch (err) {
     console.error("[getProfile]", err);
     return res.status(500).json({ message: "Could not load profile" });
@@ -125,11 +166,9 @@ export const getUserById = async (req, res) => {
     if (!isObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid user id" });
     }
-    const user = await User.findById(req.params.id)
-      .select("name email role profilePicture education bio socialLinks connections")
-      .populate("connections", "name profilePicture");
+    const user = await User.findById(req.params.id).select("-password");
     if (!user) return res.status(404).json({ message: "User not found" });
-    return res.json(user);
+    return res.json(await withSocialStats(user, req.user.id));
   } catch (err) {
     console.error("[getUserById]", err);
     return res.status(500).json({ message: "Could not load user" });
@@ -158,6 +197,16 @@ export const requestConnection = async (req, res) => {
 
     teacher.pendingConnections.push(req.user.id);
     await teacher.save();
+    const actor = await User.findById(req.user.id).select("name");
+    await notify({
+      recipient: teacher._id,
+      actor: req.user.id,
+      type: "connection_request",
+      entity: "User",
+      entityId: req.user.id,
+      message: `${actor?.name || "Someone"} sent you a connection request`,
+      url: "/requests",
+    });
     return res.json({ message: "Connection request sent" });
   } catch (err) {
     console.error("[requestConnection]", err);
@@ -190,6 +239,18 @@ export const handleConnectionRequest = async (req, res) => {
     }
 
     await teacher.save();
+    await notify({
+      recipient: studentId,
+      actor: req.user.id,
+      type: action === "approve" ? "connection_accepted" : "system",
+      entity: "User",
+      entityId: req.user.id,
+      message:
+        action === "approve"
+          ? `${teacher.name} accepted your connection request`
+          : `${teacher.name} declined your connection request`,
+      url: `/user/${req.user.id}`,
+    });
     return res.json({ message: `Connection ${action === "approve" ? "approved" : "rejected"}` });
   } catch (err) {
     console.error("[handleConnectionRequest]", err);

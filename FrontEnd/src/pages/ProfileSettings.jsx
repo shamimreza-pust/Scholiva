@@ -20,12 +20,15 @@ export default function ProfileSettings() {
     name: user.name,
     bio: user.bio || '',
     education: user.education || '',
+    location: user.location || '',
     twitter: user.socialLinks?.twitter || '',
     linkedin: user.socialLinks?.linkedin || '',
     github: user.socialLinks?.github || ''
   });
   const [preview, setPreview] = useState(user.profilePicture);
   const [file, setFile] = useState(null);
+  const [coverPreview, setCoverPreview] = useState(user.coverPicture);
+  const [coverFile, setCoverFile] = useState(null);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -39,6 +42,14 @@ export default function ProfileSettings() {
     }
   };
 
+  const handleCoverChange = (e) => {
+    const selectedFile = e.target.files[0];
+    if (selectedFile) {
+      setCoverFile(selectedFile);
+      setCoverPreview(URL.createObjectURL(selectedFile));
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -47,6 +58,7 @@ export default function ProfileSettings() {
       const data = new FormData();
       Object.keys(formData).forEach(key => data.append(key, formData[key]));
       if (file) data.append('profilePicture', file);
+      if (coverFile) data.append('coverPicture', coverFile);
 
       await api.put('/users/update-profile', data, {
         headers: { 'Content-Type': 'multipart/form-data' }
@@ -77,6 +89,16 @@ export default function ProfileSettings() {
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Left Column: Avatar & Basic Info */}
         <div className="lg:col-span-1 space-y-8">
+          <label className="block relative h-28 rounded-[28px] overflow-hidden bg-gradient-to-br from-indigo-600 to-violet-500 cursor-pointer shadow-sm">
+            {coverPreview ? (
+              <img src={coverPreview} alt="Cover preview" className="w-full h-full object-cover" />
+            ) : null}
+            <span className="absolute bottom-2 right-2 px-3 py-1.5 rounded-lg bg-white/90 text-slate-700 text-[10px] font-black">
+              Change cover
+            </span>
+            <input type="file" className="hidden" accept="image/*" onChange={handleCoverChange} />
+          </label>
+
           <div className="bg-white p-8 rounded-[40px] border border-slate-100 shadow-sm text-center">
             <div className="relative w-32 h-32 mx-auto mb-6 group">
               <div className="w-full h-full rounded-[32px] overflow-hidden bg-slate-50 border-4 border-white shadow-xl">
@@ -103,21 +125,21 @@ export default function ProfileSettings() {
             </h4>
             <div className="space-y-4">
               <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <Icon name="Twitter" className="w-4 h-4 text-sky-500" />
+                <Icon name="AtSign" className="w-4 h-4 text-sky-500" />
                 <input 
                   name="twitter" value={formData.twitter} onChange={handleChange}
                   placeholder="Twitter URL" className="bg-transparent flex-1 text-sm font-bold focus:outline-none" 
                 />
               </div>
               <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <Icon name="Linkedin" className="w-4 h-4 text-blue-600" />
+                <Icon name="Briefcase" className="w-4 h-4 text-blue-600" />
                 <input 
                   name="linkedin" value={formData.linkedin} onChange={handleChange}
                   placeholder="LinkedIn URL" className="bg-transparent flex-1 text-sm font-bold focus:outline-none" 
                 />
               </div>
               <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <Icon name="Github" className="w-4 h-4 text-slate-900" />
+                <Icon name="Code2" className="w-4 h-4 text-slate-900" />
                 <input 
                   name="github" value={formData.github} onChange={handleChange}
                   placeholder="GitHub URL" className="bg-transparent flex-1 text-sm font-bold focus:outline-none" 
@@ -162,6 +184,17 @@ export default function ProfileSettings() {
               />
             </div>
 
+            <div className="space-y-4">
+              <label className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                <Icon name="MapPin" className="w-4 h-4" /> Location
+              </label>
+              <input
+                name="location" value={formData.location} onChange={handleChange}
+                placeholder="City, Country"
+                className="w-full px-8 py-5 bg-slate-50 border border-slate-100 rounded-[24px] focus:ring-4 focus:ring-indigo-500/10 font-bold transition-all"
+              />
+            </div>
+
             <button 
               type="submit" disabled={loading}
               className="w-full bg-slate-900 text-white font-black py-6 rounded-[24px] flex items-center justify-center gap-3 hover:bg-indigo-600 transition-all shadow-xl shadow-slate-100 disabled:opacity-50"
@@ -174,3 +207,5 @@ export default function ProfileSettings() {
     </div>
   );
 }
+
+

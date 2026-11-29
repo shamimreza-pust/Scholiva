@@ -1,35 +1,48 @@
-import * as LucideIcons from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  BookOpen,
+  GraduationCap,
+  Mail,
+  MapPin,
+  Users,
+  UserPlus,
+  MessageSquare,
+  Settings,
+  AtSign,
+  Briefcase,
+  Code2,
+  FileText,
+  Sparkles,
+} from "lucide-react";
 import QuizCard from "../components/Quiz/QuizCard";
+import PostCard from "../components/Feed/PostCard";
+import PeopleCard from "../components/Social/PeopleCard";
+import FollowButton from "../components/Social/FollowButton";
 import api from "../utils/api";
 import { useToast } from "../context/ToastContext";
-
-// Safe Icon Component
-const FallbackIcon = () => <span aria-hidden="true" />;
-const Icon = ({ name, className = "w-5 h-5" }) => {
-  const Component = LucideIcons[name] || LucideIcons.Globe || FallbackIcon;
-  return <Component className={className} />;
-};
 
 export default function UserProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { user: currentUser } = useOutletContext();
   const [profileUser, setProfileUser] = useState(null);
   const [quizzes, setQuizzes] = useState([]);
+  const [posts, setPosts] = useState([]);
+  const [followers, setFollowers] = useState([]);
+  const [following, setFollowing] = useState([]);
+  const [tab, setTab] = useState("posts");
   const [loading, setLoading] = useState(true);
-  const { user: currentUser } = useOutletContext();
+  const isOwn = String(currentUser?._id) === String(id);
 
-  const fetchData = useCallback(async () => {
+  const loadProfile = useCallback(async () => {
     try {
-      const pRes = await api.get(`/users/${id}`);
-      setProfileUser(pRes.data);
-
-      if (pRes.data.role === "teacher") {
-        const qRes = await api.get("/quizzes");
-        setQuizzes(qRes.data.filter((q) => q.teacher?._id === id));
-      }
+      const res = await api.get(`/users/${id}`);
+      setProfileUser(res.data);
+      const quizRes = await api.get(`/users/${id}/posts`);
+      setPosts(quizRes.data.posts);
     } catch {
       showToast("Failed to load profile", "error");
       navigate("/dashboard");
@@ -39,201 +52,236 @@ export default function UserProfile() {
   }, [id, showToast, navigate]);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    loadProfile();
+  }, [loadProfile]);
+
+  useEffect(() => {
+    if (tab === "followers" && profileUser) {
+      api.get(`/users/${id}/followers`).then((res) => setFollowers(res.data)).catch(() => {});
+    }
+    if (tab === "following" && profileUser) {
+      api.get(`/users/${id}/following`).then((res) => setFollowing(res.data)).catch(() => {});
+    }
+    if (tab === "quizzes" && profileUser?.role === "teacher") {
+      api.get("/quizzes")
+        .then((res) => setQuizzes(res.data.filter((q) => q.teacher?._id === id)))
+        .catch(() => {});
+    }
+  }, [tab, id, profileUser]);
 
   const handleConnect = async () => {
     try {
       await api.post(`/users/connect/${id}`);
       showToast("Connection request sent!", "success");
-      fetchData();
     } catch (err) {
       showToast(err.response?.data?.message || "Connection request failed", "error");
     }
   };
 
-  if (loading)
+  if (loading) {
     return (
       <div className="flex items-center justify-center font-black text-indigo-600 animate-pulse py-20">
         Loading Profile...
       </div>
     );
+  }
+
+  if (!profileUser) return null;
 
   const isTeacher = profileUser.role === "teacher";
-  const isConnected = profileUser.connections?.some(
-    (c) => c._id === currentUser?._id || c === currentUser?._id,
-  );
-  const isPending = profileUser.pendingConnections?.some(
-    (p) => p === currentUser?._id,
-  );
+  const isConnected = Boolean(profileUser.isConnected);
+  const pending = Boolean(profileUser.hasPendingConnection) && !isOwn;
+
+  const tabs = [
+    { id: "posts", label: "Posts", count: profileUser.postsCount },
+    { id: "followers", label: "Followers", count: profileUser.followersCount },
+    { id: "following", label: "Following", count: profileUser.followingCount },
+    ...(isTeacher ? [{ id: "quizzes", label: "Quizzes", count: null }] : []),
+  ];
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-4xl mx-auto pb-12">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 max-w-4xl mx-auto pb-16">
       <button
         onClick={() => navigate(-1)}
-        className="flex items-center gap-2 text-slate-500 hover:text-indigo-600 font-bold mb-6 md:mb-8 transition-colors group px-4 md:px-0"
+        className="flex items-center gap-2 text-slate-500 hover:text-indigo-600 font-bold mb-6 transition-colors group"
       >
-        <Icon name="ChevronLeft" className="w-5 h-5 group-hover:-translate-x-1 transition-transform" />
-        Back
+        <ArrowLeft className="w-5 h-5 group-hover:-translate-x-1 transition-transform" /> Back
       </button>
 
-      {/* Header Profile Card */}
-      <div className="bg-white rounded-[24px] md:rounded-[40px] shadow-sm border border-slate-100 p-6 md:p-12 mb-8 mx-4 md:mx-0">
-        <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10">
-          <div
-            className={`w-28 h-28 md:w-32 md:h-32 rounded-[28px] md:rounded-[40px] flex items-center justify-center overflow-hidden shadow-xl border-4 border-white ${isTeacher ? "bg-indigo-50 text-indigo-600" : "bg-emerald-50 text-emerald-600"}`}
-          >
-            {profileUser.profilePicture ? (
-              <img src={profileUser.profilePicture} alt="Profile" className="w-full h-full object-cover" />
-            ) : isTeacher ? (
-              <Icon name="BookOpen" className="w-12 h-12 md:w-16 md:h-16" />
-            ) : (
-              <Icon name="GraduationCap" className="w-12 h-12 md:w-16 md:h-16" />
-            )}
-          </div>
-          <div className="flex-1 text-center md:text-left">
-            <div className="flex flex-col md:flex-row items-center justify-center md:justify-start gap-3 mb-3">
-              <h1 className="text-2xl md:text-4xl font-black text-slate-900 tracking-tight">
-                {profileUser.name}
-              </h1>
-              <span
-                className={`px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-[0.2em] ${isTeacher ? "bg-indigo-100 text-indigo-600" : "bg-emerald-100 text-emerald-600"}`}
-              >
-                {profileUser.role}
-              </span>
-            </div>
-            <div className="flex flex-col md:flex-row items-center justify-center md:justify-start gap-3 md:gap-6 text-slate-400 font-bold text-[10px] md:text-xs mb-8 md:mb-6 uppercase tracking-widest">
-              <span className="flex items-center gap-1.5">
-                <Icon name="Mail" className="w-4 h-4 text-slate-300" /> {profileUser.email}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Icon name="Users" className="w-4 h-4 text-slate-300" />{" "}
-                {profileUser.connections?.length || 0} Connections
-              </span>
+      <div className="bg-white rounded-[24px] md:rounded-[32px] shadow-sm border border-slate-100 overflow-hidden mb-6">
+        <div className="h-32 md:h-44 bg-gradient-to-br from-indigo-600 via-indigo-500 to-violet-500 relative">
+          {profileUser.coverPicture && (
+            <img src={profileUser.coverPicture} alt="" className="w-full h-full object-cover" />
+          )}
+        </div>
+        <div className="px-6 md:px-10 pb-8">
+          <div className="flex flex-col md:flex-row gap-5 -mt-12 md:-mt-14">
+            <div
+              className={`w-24 h-24 md:w-28 md:h-28 rounded-3xl flex items-center justify-center overflow-hidden shadow-xl border-4 border-white shrink-0 ${
+                isTeacher ? "bg-indigo-50 text-indigo-600" : "bg-emerald-50 text-emerald-600"
+              }`}
+            >
+              {profileUser.profilePicture ? (
+                <img src={profileUser.profilePicture} alt="Profile" className="w-full h-full object-cover" />
+              ) : isTeacher ? (
+                <BookOpen className="w-12 h-12" />
+              ) : (
+                <GraduationCap className="w-12 h-12" />
+              )}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4">
-              {isTeacher && currentUser?.role === "student" && (
-                <button
-                  onClick={handleConnect}
-                  disabled={isConnected || isPending || currentUser?._id === profileUser._id}
-                  className={`w-full sm:w-auto px-10 py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all ${
-                    isConnected ? "bg-emerald-50 text-emerald-600 cursor-default" : isPending ? "bg-slate-100 text-slate-400 cursor-default" : "bg-indigo-600 text-white shadow-xl shadow-indigo-100 hover:-translate-y-1 active:scale-95"
+            <div className="flex-1 pt-14 md:pt-16">
+              <div className="flex flex-wrap items-center gap-3">
+                <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight">
+                  {profileUser.name}
+                </h1>
+                <span
+                  className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
+                    isTeacher ? "bg-indigo-100 text-indigo-600" : "bg-emerald-100 text-emerald-600"
                   }`}
                 >
-                  {isConnected ? "Connected" : isPending ? "Request Pending" : "Connect"}
-                </button>
-              )}
-              {currentUser?._id === profileUser._id && (
-                <button
-                  onClick={() => navigate('/settings')}
-                  className="w-full sm:w-auto flex items-center justify-center gap-2 bg-indigo-600 text-white px-10 py-4 rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-100 hover:-translate-y-1 active:scale-95"
-                >
-                  <Icon name="Settings" className="w-5 h-5" /> Edit Profile
-                </button>
-              )}
+                  {isTeacher ? "Faculty" : "Student"}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-4 text-slate-400 font-bold text-xs mt-2">
+                <span className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5" /> {profileUser.email}</span>
+                {profileUser.location && (
+                  <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5" /> {profileUser.location}</span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-5 mt-4 text-sm">
+                <span><b className="text-slate-900">{profileUser.postsCount || 0}</b> <span className="text-slate-400 font-semibold">posts</span></span>
+                <span><b className="text-slate-900">{profileUser.followersCount || 0}</b> <span className="text-slate-400 font-semibold">followers</span></span>
+                <span><b className="text-slate-900">{profileUser.followingCount || 0}</b> <span className="text-slate-400 font-semibold">following</span></span>
+                <span><b className="text-slate-900">{profileUser.connectionsCount || 0}</b> <span className="text-slate-400 font-semibold">connections</span></span>
+              </div>
+
+              <p className="text-slate-600 font-medium mt-4 leading-relaxed">
+                {profileUser.bio || "No bio yet."}
+              </p>
+
+              <div className="flex flex-wrap gap-2 mt-5">
+                {!isOwn && (
+                  <FollowButton
+                    userId={profileUser._id}
+                    initialFollowing={Boolean(profileUser.isFollowing)}
+                    onChange={() => loadProfile()}
+                  />
+                )}
+                {!isOwn && (
+                  <button
+                    onClick={() => navigate(`/messages?user=${profileUser._id}`)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 font-black text-xs hover:border-indigo-200 hover:text-indigo-600"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" /> Message
+                  </button>
+                )}
+                {isTeacher && currentUser?.role === "student" && !isOwn && (
+                  <button
+                    onClick={handleConnect}
+                    disabled={isConnected}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 text-emerald-700 font-black text-xs disabled:opacity-60"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    {isConnected ? "Connected" : "Connect"}
+                  </button>
+                )}
+                {isOwn && (
+                  <button
+                    onClick={() => navigate("/settings")}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 text-white font-black text-xs"
+                  >
+                    <Settings className="w-3.5 h-3.5" /> Edit profile
+                  </button>
+                )}
+                {pending && isTeacher && (
+                  <span className="text-xs text-slate-400 font-bold self-center">Request pending</span>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 mb-12 px-4 md:px-0">
-        <div className="md:col-span-2 space-y-6 md:space-y-8">
-          <div className="bg-white p-6 md:p-10 rounded-[28px] md:rounded-[40px] border border-slate-100 shadow-sm">
-            <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-6">About {profileUser.name}</h3>
-            <p className="text-slate-600 leading-relaxed font-medium">
-              {profileUser.bio || "No bio provided yet."}
-            </p>
-          </div>
-
-          {profileUser.education && (
-            <div className="bg-white p-10 rounded-[40px] border border-slate-100 shadow-sm">
-              <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-6 flex items-center gap-2">
-                <Icon name="GraduationCap" className="w-4 h-4 text-indigo-600" /> Education
-              </h3>
-              <p className="text-slate-600 leading-relaxed font-medium">
-                {profileUser.education}
-              </p>
+          {(profileUser.education || profileUser.socialLinks?.twitter || profileUser.socialLinks?.linkedin || profileUser.socialLinks?.github) && (
+            <div className="mt-6 pt-6 border-t border-slate-100 flex flex-wrap gap-4 items-center">
+              {profileUser.education && (
+                <span className="flex items-center gap-2 text-sm text-slate-600 font-semibold">
+                  <GraduationCap className="w-4 h-4 text-indigo-500" /> {profileUser.education}
+                </span>
+              )}
+              <div className="flex gap-2 ml-auto">
+                {profileUser.socialLinks?.twitter && (
+                  <a href={profileUser.socialLinks.twitter} target="_blank" rel="noreferrer" className="p-2 rounded-lg bg-slate-50 text-slate-500 hover:text-sky-600"><AtSign className="w-4 h-4" /></a>
+                )}
+                {profileUser.socialLinks?.linkedin && (
+                  <a href={profileUser.socialLinks.linkedin} target="_blank" rel="noreferrer" className="p-2 rounded-lg bg-slate-50 text-slate-500 hover:text-blue-600"><Briefcase className="w-4 h-4" /></a>
+                )}
+                {profileUser.socialLinks?.github && (
+                  <a href={profileUser.socialLinks.github} target="_blank" rel="noreferrer" className="p-2 rounded-lg bg-slate-50 text-slate-500 hover:text-slate-900"><Code2 className="w-4 h-4" /></a>
+                )}
+              </div>
             </div>
           )}
         </div>
-
-        <div className="md:col-span-1 space-y-8">
-          <div className="bg-white p-10 rounded-[40px] border border-slate-100 shadow-sm">
-            <h3 className="text-xs font-black text-slate-400 uppercase tracking-widest mb-6">Connect</h3>
-            <div className="space-y-4">
-              {profileUser.socialLinks?.twitter && (
-                <a href={profileUser.socialLinks.twitter} target="_blank" className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl hover:bg-sky-50 transition-colors group">
-                  <span className="flex items-center gap-3 font-bold text-sm text-slate-600 group-hover:text-sky-600"><Icon name="Twitter" className="w-4 h-4" /> Twitter</span>
-                  <Icon name="ExternalLink" className="w-3 h-3 opacity-0 group-hover:opacity-100" />
-                </a>
-              )}
-              {profileUser.socialLinks?.linkedin && (
-                <a href={profileUser.socialLinks.linkedin} target="_blank" className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl hover:bg-blue-50 transition-colors group">
-                  <span className="flex items-center gap-3 font-bold text-sm text-slate-600 group-hover:text-blue-600"><Icon name="Linkedin" className="w-4 h-4" /> LinkedIn</span>
-                  <Icon name="ExternalLink" className="w-3 h-3 opacity-0 group-hover:opacity-100" />
-                </a>
-              )}
-              {profileUser.socialLinks?.github && (
-                <a href={profileUser.socialLinks.github} target="_blank" className="flex items-center justify-blank p-4 bg-slate-50 rounded-2xl hover:bg-slate-100 transition-colors group">
-                  <span className="flex items-center gap-3 font-bold text-sm text-slate-600 group-hover:text-slate-900"><Icon name="Github" className="w-4 h-4" /> GitHub</span>
-                  <Icon name="ExternalLink" className="w-3 h-3 opacity-0 group-hover:opacity-100" />
-                </a>
-              )}
-              {!profileUser.socialLinks?.twitter && !profileUser.socialLinks?.linkedin && !profileUser.socialLinks?.github && (
-                <p className="text-slate-400 text-[10px] font-black uppercase text-center py-4">No social links</p>
-              )}
-            </div>
-          </div>
-        </div>
       </div>
 
-      {/* Content Section */}
-      {isTeacher ? (
-        <div className="space-y-8">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-100">
-              <Icon name="ShieldCheck" className="w-5 h-5" />
-            </div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-              Published Quizzes
-            </h2>
-          </div>
+      <div className="flex gap-1 border-b border-slate-200 mb-6 overflow-x-auto">
+        {tabs.map((item) => (
+          <button
+            key={item.id}
+            onClick={() => setTab(item.id)}
+            className={`px-4 py-3 font-black text-xs whitespace-nowrap border-b-2 transition-colors ${
+              tab === item.id
+                ? "border-indigo-600 text-indigo-600"
+                : "border-transparent text-slate-400 hover:text-slate-600"
+            }`}
+          >
+            {item.label}
+            {item.count !== null && <span className="ml-1 text-slate-300">({item.count || 0})</span>}
+          </button>
+        ))}
+      </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {quizzes.map((quiz) => (
-              <QuizCard
-                key={quiz._id}
-                quiz={quiz}
-                navigate={navigate}
-                role={currentUser?.role}
-              />
-            ))}
-            {quizzes.length === 0 && (
-              <div className="col-span-full bg-white p-16 rounded-[40px] text-center border-2 border-dashed border-slate-100">
-                <p className="text-slate-400 font-bold uppercase tracking-widest text-xs">
-                  No public quizzes found for this teacher.
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-8">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-emerald-600 rounded-xl flex items-center justify-center text-white shadow-lg shadow-emerald-100">
-              <Icon name="Award" className="w-5 h-5" />
+      {tab === "posts" && (
+        <div className="space-y-6">
+          {posts.map((post) => (
+            <PostCard key={post._id} post={post} user={currentUser} onChanged={loadProfile} />
+          ))}
+          {posts.length === 0 && (
+            <div className="py-16 text-center bg-white rounded-[28px] border-2 border-dashed border-slate-200">
+              <FileText className="w-10 h-10 text-slate-200 mx-auto mb-3" />
+              <p className="text-slate-400 font-bold">No posts yet</p>
             </div>
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-              Student Achievements
-            </h2>
-          </div>
-          <div className="bg-white p-12 rounded-[40px] border border-slate-100 text-center shadow-sm">
-            <p className="text-slate-500 font-bold">
-              Student profiles are private but connections show shared classes
-              and goals.
-            </p>
-          </div>
+          )}
+        </div>
+      )}
+
+      {(tab === "followers" || tab === "following") && (
+        <div className="bg-white rounded-[28px] border border-slate-100 shadow-sm p-4">
+          {(tab === "followers" ? followers : following).map((person) => (
+            <PeopleCard key={person._id} person={person} showFollow={!isOwn} />
+          ))}
+          {(tab === "followers" ? followers : following).length === 0 && (
+            <div className="py-14 text-center">
+              <Users className="w-10 h-10 text-slate-200 mx-auto mb-3" />
+              <p className="text-slate-400 font-bold">Nobody here yet</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === "quizzes" && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {quizzes.map((quiz) => (
+            <QuizCard key={quiz._id} quiz={quiz} navigate={navigate} role={currentUser?.role} />
+          ))}
+          {quizzes.length === 0 && (
+            <div className="col-span-full py-16 text-center bg-white rounded-[28px] border-2 border-dashed border-slate-200">
+              <Sparkles className="w-10 h-10 text-slate-200 mx-auto mb-3" />
+              <p className="text-slate-400 font-bold">No published quizzes yet</p>
+            </div>
+          )}
         </div>
       )}
     </div>

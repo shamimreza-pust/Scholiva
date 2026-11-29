@@ -1,6 +1,7 @@
 import Quiz from "../models/Quiz.js";
 import Submission from "../models/Submission.js";
 import { canAccessQuiz, isQuizOwner } from "../utils/access.js";
+import { notify } from "../utils/notify.js";
 import {
   isObjectId,
   validateSubmissionPayload,
@@ -118,7 +119,7 @@ export const gradeShortAnswer = async (req, res) => {
 
     const submission = await Submission.findById(id).populate({
       path: "quiz",
-      select: "teacher questions negativeMarking",
+      select: "title teacher questions negativeMarking",
     });
     if (!submission) return res.status(404).json({ message: "Submission not found" });
     if (req.user.role !== "teacher" || !isQuizOwner(req.user, submission.quiz)) {
@@ -160,6 +161,16 @@ export const gradeShortAnswer = async (req, res) => {
       { _id: submission.quiz._id, "results.studentId": submission.student },
       { $set: { "results.$.score": score } },
     );
+
+    await notify({
+      recipient: submission.student,
+      actor: req.user.id,
+      type: "grade",
+      entity: "Quiz",
+      entityId: submission.quiz._id,
+      message: `Your answer for "${submission.quiz.title}" was graded`,
+      url: `/quiz/${submission.quiz._id}`,
+    });
 
     return res.json(submission);
   } catch (err) {

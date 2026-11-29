@@ -2,7 +2,9 @@ import Classroom from "../models/Classroom.js";
 import Post from "../models/Post.js";
 import Quiz from "../models/Quiz.js";
 import Submission from "../models/Submission.js";
+import User from "../models/User.js";
 import { stripAnswers } from "../utils/access.js";
+import { notify } from "../utils/notify.js";
 import { isObjectId } from "../utils/validation.js";
 
 export const createClassroom = async (req, res) => {
@@ -156,6 +158,16 @@ export const requestToJoin = async (req, res) => {
       answers: Array.isArray(answers) ? answers.slice(0, 20) : [],
     });
     await classroom.save();
+    const student = await User.findById(req.user.id).select("name");
+    await notify({
+      recipient: classroom.teacher,
+      actor: req.user.id,
+      type: "join_request",
+      entity: "Classroom",
+      entityId: classroom._id,
+      message: `${student?.name || "A student"} asked to join ${classroom.name}`,
+      url: `/classroom/${classroom._id}`,
+    });
     return res.status(201).json({ message: "Join request sent" });
   } catch (err) {
     console.error("[requestToJoin]", err);
@@ -189,6 +201,18 @@ export const handleJoinRequest = async (req, res) => {
     }
 
     await classroom.save();
+    await notify({
+      recipient: studentId,
+      actor: req.user.id,
+      type: "system",
+      entity: "Classroom",
+      entityId: classroom._id,
+      message:
+        action === "accept"
+          ? `You were accepted into ${classroom.name}`
+          : `Your request to join ${classroom.name} was declined`,
+      url: `/classroom/${classroom._id}`,
+    });
     return res.json({ message: `Student request ${action}ed` });
   } catch (err) {
     console.error("[handleJoinRequest]", err);
