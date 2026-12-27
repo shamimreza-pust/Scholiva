@@ -7,6 +7,64 @@ export const isObjectId = (id) =>
 export const escapeRegex = (value) =>
   String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Whitelisted user fields that are safe to expose to any signed-in user. */
+export const PUBLIC_USER_FIELDS =
+  "name role profilePicture coverPicture bio education location socialLinks";
+
+const SOCIAL_LINK_HOSTS = {
+  twitter: ["twitter.com", "x.com"],
+  linkedin: ["linkedin.com"],
+  github: ["github.com"],
+};
+
+/**
+ * Validate + normalise a social profile URL. Only https links on the expected
+ * network's domain are accepted, so stored links can never be javascript:/data:.
+ */
+export const normalizeSocialLink = (value, network) => {
+  if (value === undefined) return { value: undefined };
+  if (typeof value !== "string") return { error: "Invalid social link" };
+  const trimmed = value.trim();
+  if (!trimmed) return { value: "" };
+  if (trimmed.length > 300) return { error: "Social link is too long" };
+
+  let url;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { error: "Social links must be full URLs starting with https://" };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return { error: "Social links must use http(s)" };
+  }
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  const allowed = SOCIAL_LINK_HOSTS[network] || [];
+  if (!allowed.includes(host)) {
+    return { error: `Enter a valid ${network} profile URL` };
+  }
+  url.protocol = "https:";
+  url.username = "";
+  url.password = "";
+  url.port = "";
+  return { value: url.toString() };
+};
+
+/** True only for absolute http(s) URLs with a hostname (no javascript:/data:). */
+export const isHttpUrl = (value, maxLength = 500) => {
+  if (typeof value !== "string" || !value || value.length > maxLength) return false;
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password
+    );
+  } catch {
+    return false;
+  }
+};
+
 export const parsePagination = (query = {}, defaultLimit = 10, maxLimit = 50) => {
   const page = Number.parseInt(query.page, 10);
   const limit = Number.parseInt(query.limit, 10);

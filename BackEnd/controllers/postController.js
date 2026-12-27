@@ -1,10 +1,13 @@
-import Classroom from "../models/Classroom.js";
 import Notification from "../models/Notification.js";
 import Post from "../models/Post.js";
 import User from "../models/User.js";
-import { buildFeedQuery, canAccessPost } from "../utils/feed.js";
+import {
+  buildFeedQuery,
+  canAccessPost,
+  resolvePrivateClassroom,
+} from "../utils/feed.js";
 import { notify, notifyFollowers } from "../utils/notify.js";
-import { isObjectId, parsePagination } from "../utils/validation.js";
+import { isHttpUrl, isObjectId, parsePagination } from "../utils/validation.js";
 
 const POPULATE = [
   { path: "teacher", select: "name role profilePicture" },
@@ -24,14 +27,7 @@ const parseHashtags = (content = "") =>
 
 const parseMedia = (media) => {
   if (!Array.isArray(media)) return [];
-  return media
-    .filter(
-      (url) =>
-        typeof url === "string" &&
-        url.length <= 500 &&
-        /^https?:\/\//i.test(url),
-    )
-    .slice(0, 4);
+  return media.filter((url) => isHttpUrl(url, 500)).slice(0, 4);
 };
 
 const postQuery = (query) =>
@@ -64,16 +60,9 @@ export const createPost = async (req, res) => {
       return res.status(400).json({ message: "Invalid visibility" });
     }
     if (access === "private") {
-      if (!isObjectId(classroomId)) {
-        return res.status(400).json({ message: "A classroom is required for private posts" });
-      }
-      const classroom = await Classroom.findById(classroomId);
-      const isMember =
-        classroom &&
-        (String(classroom.teacher) === String(req.user.id) ||
-          classroom.students.some((id) => String(id) === String(req.user.id)));
-      if (!isMember) {
-        return res.status(403).json({ message: "You are not a member of this classroom" });
+      const resolved = await resolvePrivateClassroom(classroomId, req.user.id);
+      if (resolved.error) {
+        return res.status(resolved.status).json({ message: resolved.error });
       }
     }
 
@@ -87,7 +76,8 @@ export const createPost = async (req, res) => {
       media: parseMedia(media),
     });
 
-    await notifyFollowers(req.user.id, post);
+    // Followers can only open public/protected posts — never advertise private ones.
+    if (access !== "private") await notifyFollowers(req.user.id, post);
     return res.status(201).json(post);
   } catch (err) {
     console.error("[createPost]", err);
@@ -157,15 +147,41 @@ export const updatePost = async (req, res) => {
       return res.status(403).json({ message: "Only the author can edit this post" });
     }
     const { title, content, media, visibility, classroomId } = req.body || {};
-    if (typeof title === "string" && title.trim()) post.title = title.trim().slice(0, 200);
-    if (typeof content === "string" && content.trim()) {
+
+    if (title !== undefined) {
+      if (typeof title !== "string" || !title.trim() || title.trim().length > 200) {
+        return res.status(400).json({ message: "Title must be 1–200 characters" });
+      }
+      post.title = title.trim();
+    }
+    if (content !== undefined) {
+      if (
+        typeof content !== "string" ||
+        !content.trim() ||
+        content.trim().length > 10000
+      ) {
+        return res.status(400).json({ message: "Content must be 1–10000 characters" });
+      }
       post.content = content.trim();
       post.hashtags = parseHashtags(content);
     }
     if (media !== undefined) post.media = parseMedia(media);
-    if (visibility && ["public", "protected", "private"].includes(visibility)) {
-      post.visibility = visibility;
-      post.classroomId = visibility === "private" ? classroomId : null;
+
+    if (visibility !== undefined) {
+      if (!["public", "protected", "private"].includes(visibility)) {
+        return res.status(400).json({ message: "Invalid visibility" });
+      }
+      if (visibility === "private") {
+        const resolved = await resolvePrivateClassroom(classroomId, req.user.id);
+        if (resolved.error) {
+          return res.status(resolved.status).json({ message: resolved.error });
+        }
+        post.visibility = "private";
+        post.classroomId = resolved.classroomId;
+      } else {
+        post.visibility = visibility;
+        post.classroomId = null;
+      }
     }
     post.edited = true;
     await post.save();
@@ -222,7 +238,7 @@ export const sharePost = async (req, res) => {
       message: "shared your post",
       url: `/post/${originalPost._id}`,
     });
-    await notifyFollowers(req.user.id, repost);
+    if (repost.visibility !== "private") await notifyFollowers(req.user.id, repost);
 
     return res.status(201).json({ shares: originalPost.shares.length, repost });
   } catch (err) {
@@ -281,8 +297,11 @@ export const toggleBookmark = async (req, res) => {
     if (!isObjectId(req.params.id)) {
       return res.status(400).json({ message: "Invalid post id" });
     }
-    const post = await Post.findById(req.params.id).select("_id");
+    const post = await Post.findById(req.params.id).select("_id teacher visibility classroomId");
     if (!post) return res.status(404).json({ message: "Post not found" });
+    if (!(await canAccessPost(post, req.user))) {
+      return res.status(403).json({ message: "You cannot bookmark this post" });
+    }
     const user = await User.findById(req.user.id);
     const bookmarked = user.bookmarks.some((id) => String(id) === String(post._id));
     if (bookmarked) {
@@ -404,12 +423,27 @@ export const deletePost = async (req, res) => {
       return res.status(400).json({ message: "Invalid post id" });
     }
     const post = await Post.findById(req.params.id);
-    if (!post || String(post.teacher) !== String(req.user.id)) {
+    if (!post) return res.status(404).json({ message: "Post not found" });
+    if (String(post.teacher) !== String(req.user.id)) {
       return res.status(403).json({ message: "Unauthorized" });
     }
-    await post.deleteOne();
-    await User.updateMany({ bookmarks: post._id }, { $pull: { bookmarks: post._id } });
-    await Notification.deleteMany({ entity: "Post", entityId: post._id });
+
+    // Remove the post, any reposts that point at it, and references to them.
+    const reposts = await Post.find({ parentPost: post._id }).select("_id");
+    const removedIds = [post._id, ...reposts.map((r) => r._id)];
+    await Post.deleteMany({ _id: { $in: removedIds } });
+    await User.updateMany(
+      { bookmarks: { $in: removedIds } },
+      { $pull: { bookmarks: { $in: removedIds } } },
+    );
+    await Notification.deleteMany({ entity: "Post", entityId: { $in: removedIds } });
+    if (post.parentPost) {
+      // Deleting a repost also withdraws the sharer's share mark on the original.
+      await Post.updateOne(
+        { _id: post.parentPost },
+        { $pull: { shares: req.user.id } },
+      );
+    }
     return res.json({ message: "Post deleted" });
   } catch (err) {
     console.error("[deletePost]", err);

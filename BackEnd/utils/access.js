@@ -1,6 +1,9 @@
 import Classroom from "../models/Classroom.js";
 import User from "../models/User.js";
 
+/** Works for ObjectIds, id strings and populated documents alike. */
+const idOf = (value) => (value && value._id ? String(value._id) : String(value));
+
 /**
  * Single source of truth for quiz visibility.
  * - public: everyone
@@ -10,20 +13,20 @@ import User from "../models/User.js";
 export const canAccessQuiz = async (user, quiz) => {
   if (!user || !quiz) return false;
   const userId = String(user.id);
-  if (String(quiz.teacher) === userId) return true;
+  if (idOf(quiz.teacher) === userId) return true;
   if (quiz.visibility === "public") return true;
 
   if (quiz.visibility === "protected") {
     const dbUser = await User.findById(userId).select("connections");
     return Boolean(
       dbUser &&
-        dbUser.connections.some((id) => String(id) === String(quiz.teacher)),
+        dbUser.connections.some((id) => String(id) === idOf(quiz.teacher)),
     );
   }
 
   if (quiz.visibility === "private") {
     if (!quiz.classroomId) return false;
-    const classroom = await Classroom.findById(quiz.classroomId).select(
+    const classroom = await Classroom.findById(idOf(quiz.classroomId)).select(
       "teacher students",
     );
     if (!classroom) return false;
@@ -51,4 +54,4 @@ export const stripAnswers = (quiz) => {
 };
 
 export const isQuizOwner = (user, quiz) =>
-  Boolean(user && quiz && String(quiz.teacher) === String(user.id));
+  Boolean(user && quiz && idOf(quiz.teacher) === String(user.id));

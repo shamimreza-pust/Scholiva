@@ -3,7 +3,7 @@ import User from "../models/User.js";
 import { decoratePosts } from "./postController.js";
 import { buildFeedQuery } from "../utils/feed.js";
 import { notify } from "../utils/notify.js";
-import { isObjectId, parsePagination } from "../utils/validation.js";
+import { escapeRegex, isObjectId, parsePagination } from "../utils/validation.js";
 
 const CARD_FIELDS = "name role profilePicture bio education location";
 
@@ -15,21 +15,33 @@ export const toggleFollow = async (req, res) => {
     if (String(req.params.id) === String(req.user.id)) {
       return res.status(400).json({ message: "You cannot follow yourself" });
     }
-    const target = await User.findById(req.params.id);
-    const me = await User.findById(req.user.id);
+    const [target, me] = await Promise.all([
+      User.findById(req.params.id).select("_id blocked"),
+      User.findById(req.user.id).select("_id name following blocked"),
+    ]);
     if (!target || !me) return res.status(404).json({ message: "User not found" });
+    if (
+      (target.blocked || []).some((id) => String(id) === String(me._id)) ||
+      (me.blocked || []).some((id) => String(id) === String(target._id))
+    ) {
+      return res.status(403).json({ message: "You cannot follow this user" });
+    }
 
-    const isFollowing = me.following.some(
+    const isFollowing = (me.following || []).some(
       (id) => String(id) === String(target._id),
     );
+    // Atomic, idempotent $addToSet/$pull so concurrent requests cannot create
+    // duplicate entries or diverge follower/following counts.
     if (isFollowing) {
-      me.following = me.following.filter((id) => String(id) !== String(target._id));
-      target.followers = target.followers.filter(
-        (id) => String(id) !== String(me._id),
-      );
+      await Promise.all([
+        User.updateOne({ _id: me._id }, { $pull: { following: target._id } }),
+        User.updateOne({ _id: target._id }, { $pull: { followers: me._id } }),
+      ]);
     } else {
-      me.following.push(target._id);
-      target.followers.push(me._id);
+      await Promise.all([
+        User.updateOne({ _id: me._id }, { $addToSet: { following: target._id } }),
+        User.updateOne({ _id: target._id }, { $addToSet: { followers: me._id } }),
+      ]);
       await notify({
         recipient: target._id,
         actor: me._id,
@@ -41,12 +53,14 @@ export const toggleFollow = async (req, res) => {
       });
     }
 
-    await me.save();
-    await target.save();
+    const [meDoc, targetDoc] = await Promise.all([
+      User.findById(me._id).select("following"),
+      User.findById(target._id).select("followers"),
+    ]);
     return res.json({
       following: !isFollowing,
-      followersCount: target.followers.length,
-      followingCount: me.following.length,
+      followersCount: (targetDoc?.followers || []).length,
+      followingCount: (meDoc?.following || []).length,
     });
   } catch (err) {
     console.error("[toggleFollow]", err);
@@ -84,8 +98,7 @@ export const getSuggestions = async (req, res) => {
     };
     const query = typeof req.query.query === "string" ? req.query.query.trim() : "";
     if (query && query.length <= 100) {
-      const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      filter.name = { $regex: escaped, $options: "i" };
+      filter.name = { $regex: escapeRegex(query), $options: "i" };
     }
     // Students primarily discover teachers; teachers see a mixed directory.
     if (me.role === "student" && !query) filter.role = "teacher";

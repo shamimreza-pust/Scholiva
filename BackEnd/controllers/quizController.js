@@ -29,16 +29,26 @@ export const createQuiz = async (req, res) => {
     }
 
     const quiz = await Quiz.create({ ...value, teacher: req.user.id });
-    const teacher = await User.findById(req.user.id).select("followers name");
-    await notifyMany({
-      recipients: teacher?.followers || [],
-      actor: req.user.id,
-      type: "post",
-      entity: "Quiz",
-      entityId: quiz._id,
-      message: `${teacher?.name || "A teacher"} published a new quiz: ${quiz.title}`,
-      url: `/quiz/${quiz._id}`,
-    });
+    // Only notify people who can actually open the quiz:
+    // public -> followers, protected -> connections, private -> nobody.
+    if (quiz.visibility !== "private") {
+      const teacher = await User.findById(req.user.id).select(
+        "followers connections name",
+      );
+      const recipients =
+        quiz.visibility === "public"
+          ? teacher?.followers || []
+          : teacher?.connections || [];
+      await notifyMany({
+        recipients,
+        actor: req.user.id,
+        type: "post",
+        entity: "Quiz",
+        entityId: quiz._id,
+        message: `${teacher?.name || "A teacher"} published a new quiz: ${quiz.title}`,
+        url: `/quiz/${quiz._id}`,
+      });
+    }
     return res.status(201).json(quiz);
   } catch (err) {
     console.error("[createQuiz]", err);
@@ -56,13 +66,15 @@ export const getQuizzes = async (req, res) => {
 
     const quizzes = await Quiz.find({
       $or: [
+        { teacher: req.user.id },
         { visibility: "public" },
         { visibility: "protected", teacher: { $in: user.connections } },
         { visibility: "private", classroomId: { $in: classroomIds } },
       ],
     })
       .populate("teacher", "name")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(200);
 
     // The list endpoint must not hand out answer keys either.
     const payload = quizzes.map((quiz) => {

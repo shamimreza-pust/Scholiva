@@ -2,6 +2,9 @@ import Classroom from "../models/Classroom.js";
 import User from "../models/User.js";
 import { isObjectId } from "./validation.js";
 
+/** Works for ObjectIds, id strings and populated documents alike. */
+const idOf = (value) => (value && value._id ? String(value._id) : String(value));
+
 /** Connection + following ids, used for "protected" content and the Following feed. */
 export const getSocialIds = async (user) => {
   const dbUser = await User.findById(user.id).select("connections following");
@@ -13,12 +16,16 @@ export const getSocialIds = async (user) => {
   ];
 };
 
-export const buildFeedQuery = async (user, options = {}) => {
-  const { view = "all", hashtag, author } = options;
+/**
+ * Visibility rule for posts: a viewer can see their own posts, public posts,
+ * protected posts from people they follow/are connected to, and private posts
+ * belonging to a classroom they teach or attend.
+ */
+export const getPostAccessFilter = async (user) => {
   const dbUser = await User.findById(user.id).select(
     "connections following bookmarks role",
   );
-  if (!dbUser) return { _id: { $in: [] } };
+  if (!dbUser) return null;
 
   const classroomField = dbUser.role === "teacher" ? "teacher" : "students";
   const classrooms = await Classroom.find({ [classroomField]: user.id }).select("_id");
@@ -32,6 +39,14 @@ export const buildFeedQuery = async (user, options = {}) => {
       { visibility: "private", classroomId: { $in: classrooms.map((c) => c._id) } },
     ],
   };
+  return { dbUser, socialIds, access };
+};
+
+export const buildFeedQuery = async (user, options = {}) => {
+  const { view = "all", hashtag, author } = options;
+  const ctx = await getPostAccessFilter(user);
+  if (!ctx) return { _id: { $in: [] } };
+  const { dbUser, socialIds, access } = ctx;
 
   const filters = [access];
   if (view === "following") {
@@ -51,16 +66,17 @@ export const buildFeedQuery = async (user, options = {}) => {
 
 export const canAccessPost = async (post, user) => {
   if (!post) return false;
-  if (String(post.teacher) === String(user.id)) return true;
+  const teacherId = idOf(post.teacher);
+  if (teacherId === String(user.id)) return true;
   if (!post.visibility || post.visibility === "public") return true;
 
   if (post.visibility === "protected") {
     const socialIds = await getSocialIds(user);
-    return socialIds.includes(String(post.teacher));
+    return socialIds.includes(teacherId);
   }
   if (post.visibility === "private") {
     if (!post.classroomId) return false;
-    const classroom = await Classroom.findById(post.classroomId).select(
+    const classroom = await Classroom.findById(idOf(post.classroomId)).select(
       "teacher students",
     );
     return Boolean(
@@ -70,4 +86,23 @@ export const canAccessPost = async (post, user) => {
     );
   }
   return false;
+};
+
+/**
+ * Resolve the classroom for a private post. The author must be the classroom
+ * teacher or an enrolled student. Returns { classroomId } or { error, status }.
+ */
+export const resolvePrivateClassroom = async (classroomId, userId) => {
+  if (!isObjectId(classroomId)) {
+    return { status: 400, error: "A classroom is required for private posts" };
+  }
+  const classroom = await Classroom.findById(classroomId).select("teacher students");
+  const isMember =
+    classroom &&
+    (String(classroom.teacher) === String(userId) ||
+      classroom.students.some((id) => String(id) === String(userId)));
+  if (!isMember) {
+    return { status: 403, error: "You are not a member of this classroom" };
+  }
+  return { classroomId: classroom._id };
 };

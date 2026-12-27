@@ -6,8 +6,14 @@ import Quiz from "../models/Quiz.js";
 import Submission from "../models/Submission.js";
 import User from "../models/User.js";
 import { stripAnswers } from "../utils/access.js";
+import { getPostAccessFilter } from "../utils/feed.js";
 import { notify } from "../utils/notify.js";
-import { escapeRegex, isObjectId } from "../utils/validation.js";
+import {
+  PUBLIC_USER_FIELDS,
+  escapeRegex,
+  isObjectId,
+  normalizeSocialLink,
+} from "../utils/validation.js";
 
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -15,11 +21,33 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+
+/** Sniff magic bytes so a spoofed Content-Type cannot upload arbitrary files. */
+const isRealImage = (buffer) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return false;
+  const b = buffer;
+  const jpeg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const png =
+    b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 &&
+    b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a;
+  const gif = b.subarray(0, 6).toString("ascii").match(/^GIF8[79]a$/);
+  const webp =
+    b.subarray(0, 4).toString("ascii") === "RIFF" &&
+    b.subarray(8, 12).toString("ascii") === "WEBP";
+  return Boolean(jpeg || png || gif || webp);
+};
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => {
-    if (!file.mimetype.startsWith("image/")) {
+    if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
       return cb(new Error("Only image files are allowed"));
     }
     cb(null, true);
@@ -31,20 +59,41 @@ export const uploadMiddleware = upload.fields([
   { name: "coverPicture", maxCount: 1 },
 ]);
 
-/** Add public social stats to a user document without leaking private fields. */
+/** Count only the author's posts the viewer is allowed to see. */
+const countVisiblePosts = async (authorId, viewerId) => {
+  const ctx = await getPostAccessFilter({ id: viewerId });
+  if (!ctx) return 0;
+  return Post.countDocuments({ $and: [{ teacher: authorId }, ctx.access] });
+};
+
+/**
+ * Whitelisted public profile. Private fields (email, connections, follow
+ * lists, bookmarks, pending requests) are never returned for other users;
+ * the owner still receives their own email.
+ */
 const withSocialStats = async (user, viewerId) => {
-  const obj = typeof user.toObject === "function" ? user.toObject() : { ...user };
-  delete obj.password;
-  delete obj.pendingConnections;
-  delete obj.followers;
-  delete obj.following;
-  delete obj.bookmarks;
-  return {
-    ...obj,
+  const plain = typeof user.toObject === "function" ? user.toObject() : { ...user };
+  const isSelf = String(user._id) === String(viewerId);
+  const viewer = await User.findById(viewerId).select("blocked");
+  const profile = {
+    _id: plain._id,
+    name: plain.name,
+    role: plain.role,
+    profilePicture: plain.profilePicture || "",
+    coverPicture: plain.coverPicture || "",
+    bio: plain.bio || "",
+    education: plain.education || "",
+    location: plain.location || "",
+    socialLinks: {
+      twitter: plain.socialLinks?.twitter || "",
+      linkedin: plain.socialLinks?.linkedin || "",
+      github: plain.socialLinks?.github || "",
+    },
+    createdAt: plain.createdAt,
     followersCount: (user.followers || []).length,
     followingCount: (user.following || []).length,
     connectionsCount: (user.connections || []).length,
-    postsCount: await Post.countDocuments({ teacher: user._id }),
+    postsCount: await countVisiblePosts(user._id, viewerId),
     isFollowing: (user.followers || []).some(
       (id) => String(id) === String(viewerId),
     ),
@@ -54,7 +103,12 @@ const withSocialStats = async (user, viewerId) => {
     hasPendingConnection: (user.pendingConnections || []).some(
       (id) => String(id) === String(viewerId),
     ),
+    isBlocked: (viewer?.blocked || []).some(
+      (id) => String(id) === String(user._id),
+    ),
   };
+  if (isSelf) profile.email = plain.email;
+  return profile;
 };
 
 const cleanText = (value, maxLength) =>
@@ -91,23 +145,29 @@ export const updateProfile = async (req, res) => {
       updateData.location = value;
     }
 
-    updateData.socialLinks = {
-      twitter:
-        twitter !== undefined
-          ? cleanText(twitter, 500) || ""
-          : current.socialLinks?.twitter || "",
-      linkedin:
-        linkedin !== undefined
-          ? cleanText(linkedin, 500) || ""
-          : current.socialLinks?.linkedin || "",
-      github:
-        github !== undefined
-          ? cleanText(github, 500) || ""
-          : current.socialLinks?.github || "",
+    const socialLinks = {
+      twitter: current.socialLinks?.twitter || "",
+      linkedin: current.socialLinks?.linkedin || "",
+      github: current.socialLinks?.github || "",
     };
+    for (const [network, raw] of Object.entries({ twitter, linkedin, github })) {
+      if (raw === undefined) continue;
+      const { value, error } = normalizeSocialLink(raw, network);
+      if (error) return res.status(400).json({ message: error });
+      socialLinks[network] = value;
+    }
+    updateData.socialLinks = socialLinks;
 
     const files = req.files || {};
-    if (files.profilePicture?.[0] || files.coverPicture?.[0]) {
+    const uploads = ["profilePicture", "coverPicture"]
+      .map((field) => [field, files[field]?.[0]])
+      .filter(([, file]) => file);
+    for (const [, file] of uploads) {
+      if (!isRealImage(file.buffer)) {
+        return res.status(400).json({ message: "Only image files are allowed" });
+      }
+    }
+    if (uploads.length) {
       const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } =
         process.env;
       if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
@@ -115,9 +175,7 @@ export const updateProfile = async (req, res) => {
           .status(503)
           .json({ message: "Image uploads are not configured" });
       }
-      for (const field of ["profilePicture", "coverPicture"]) {
-        const file = files[field]?.[0];
-        if (!file) continue;
+      for (const [field, file] of uploads) {
         const dataURI = `data:${file.mimetype};base64,${file.buffer.toString("base64")}`;
         const result = await cloudinary.uploader.upload(dataURI, {
           folder: "scholiva_profiles",
@@ -142,7 +200,10 @@ export const updateProfile = async (req, res) => {
 
 export const getTeachers = async (_req, res) => {
   try {
-    const teachers = await User.find({ role: "teacher" }).select("-password");
+    // Only public directory fields — never emails or private arrays.
+    const teachers = await User.find({ role: "teacher" })
+      .select(PUBLIC_USER_FIELDS)
+      .limit(200);
     return res.json(teachers);
   } catch (err) {
     console.error("[getTeachers]", err);
@@ -187,6 +248,11 @@ export const requestConnection = async (req, res) => {
     const teacher = await User.findById(req.params.id);
     if (!teacher || teacher.role !== "teacher") {
       return res.status(404).json({ message: "Teacher not found" });
+    }
+    if (
+      (teacher.blocked || []).some((id) => String(id) === String(req.user.id))
+    ) {
+      return res.status(403).json({ message: "You cannot connect with this teacher" });
     }
     if (
       teacher.pendingConnections.some((id) => String(id) === String(req.user.id)) ||
@@ -255,6 +321,46 @@ export const handleConnectionRequest = async (req, res) => {
   } catch (err) {
     console.error("[handleConnectionRequest]", err);
     return res.status(500).json({ message: "Could not handle request" });
+  }
+};
+
+/** Block or unblock another user. Blocking also removes any follow links both ways. */
+export const toggleBlock = async (req, res) => {
+  try {
+    if (!isObjectId(req.params.id)) {
+      return res.status(400).json({ message: "Invalid user id" });
+    }
+    if (String(req.params.id) === String(req.user.id)) {
+      return res.status(400).json({ message: "You cannot block yourself" });
+    }
+    const target = await User.findById(req.params.id).select("_id");
+    if (!target) return res.status(404).json({ message: "User not found" });
+
+    const me = await User.findById(req.user.id).select("blocked");
+    const isBlocked = (me?.blocked || []).some(
+      (id) => String(id) === String(target._id),
+    );
+    if (isBlocked) {
+      await User.updateOne({ _id: req.user.id }, { $pull: { blocked: target._id } });
+    } else {
+      await Promise.all([
+        User.updateOne(
+          { _id: req.user.id },
+          {
+            $addToSet: { blocked: target._id },
+            $pull: { following: target._id, followers: target._id },
+          },
+        ),
+        User.updateOne(
+          { _id: target._id },
+          { $pull: { followers: req.user.id, following: req.user.id } },
+        ),
+      ]);
+    }
+    return res.json({ blocked: !isBlocked });
+  } catch (err) {
+    console.error("[toggleBlock]", err);
+    return res.status(500).json({ message: "Could not update block status" });
   }
 };
 
@@ -359,21 +465,24 @@ export const searchUsers = async (req, res) => {
       return res.status(400).json({ message: "Invalid role filter" });
     }
 
+    // Emails are only exposed to teachers (who need them to identify students)
+    // and email search is likewise teacher-only to prevent student enumeration.
+    const canSeeEmail = viewer.role === "teacher";
     const filter = { _id: { $ne: req.user.id } };
     if (query !== undefined && query !== "") {
       if (typeof query !== "string" || query.length > 100) {
         return res.status(400).json({ message: "Invalid search query" });
       }
       const pattern = escapeRegex(query.trim());
-      filter.$or = [
-        { name: { $regex: pattern, $options: "i" } },
-        { email: { $regex: pattern, $options: "i" } },
-      ];
+      filter.$or = [{ name: { $regex: pattern, $options: "i" } }];
+      if (canSeeEmail) {
+        filter.$or.push({ email: { $regex: pattern, $options: "i" } });
+      }
     }
     if (roleFilter) filter.role = roleFilter;
 
     const users = await User.find(filter)
-      .select("name email role profilePicture education bio")
+      .select(`${PUBLIC_USER_FIELDS}${canSeeEmail ? " email" : ""}`)
       .limit(20);
     return res.json(users);
   } catch (err) {
