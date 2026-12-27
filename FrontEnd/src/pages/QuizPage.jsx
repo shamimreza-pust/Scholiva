@@ -1,5 +1,5 @@
 import confetti from "canvas-confetti";
-import { Award, CheckCircle2, Clock, Download, XCircle } from "lucide-react";
+import { Award, CheckCircle2, Clock, Download, Lightbulb, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import ConfirmModal from "../components/UI/ConfirmModal";
@@ -410,6 +410,22 @@ export default function QuizPage() {
                       </div>
                       <p className="text-slate-900 font-bold text-lg leading-relaxed">{q.answer}</p>
                     </div>
+                  </div>
+                )}
+
+                {status === "finished" && q.explanation && (
+                  <div className="mt-6 p-6 bg-indigo-50 border-2 border-indigo-100 rounded-[24px]">
+                    <div className="flex items-center gap-2 mb-3">
+                      <div className="w-6 h-6 bg-indigo-600 rounded-full flex items-center justify-center">
+                        <Lightbulb className="w-3.5 h-3.5 text-white" />
+                      </div>
+                      <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.2em]">
+                        Explanation
+                      </span>
+                    </div>
+                    <p className="text-slate-700 font-medium leading-relaxed whitespace-pre-line">
+                      {q.explanation}
+                    </p>
                   </div>
                 )}
               </div>

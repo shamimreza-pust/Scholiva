@@ -34,6 +34,25 @@ npm start                 # production
 
 Both teachers and students can publish posts. Visibility (`public`, `protected` for connections/following, `private` for classrooms) is enforced on every read and write.
 
+## Question upload structure
+
+`POST /api/quizzes` and `PUT /api/quizzes/:id` accept questions in this shape:
+
+```json
+[
+  {
+    "question": "Which is the most common cause of postpartum hemorrhage?",
+    "options": ["Uterine atony", "Retained placenta", "Genital tract trauma", "Coagulation disorder"],
+    "answer": "Uterine atony",
+    "explanation": "Uterine atony is the most common cause of postpartum hemorrhage..."
+  }
+]
+```
+
+- `options` is required for MCQ items (at least 2) and `answer` must match one of them.
+- `explanation` is optional, stored per question, and shown to students in the review after submission. Like `answer`, it is stripped from every pre-submission payload.
+- `type` (`"mcq"` / `"short"`) is inferred when omitted: options present → MCQ, otherwise short answer.
+
 ## Design notes
 
 - Signup creates a `student`; teacher accounts require the server-side `TEACHER_INVITE_CODE`.

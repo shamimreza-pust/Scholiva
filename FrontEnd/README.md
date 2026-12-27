@@ -29,6 +29,26 @@ npm run dev
 - **Messages** — 1:1 conversations with unread counts, polling and a people picker.
 - Both roles can create posts; teachers additionally get classroom-only visibility.
 
+## Bulk question import
+
+On the Create/Edit Quiz page, **Bulk Import** accepts pasted JSON or an uploaded `.json` file:
+
+```json
+[
+  {
+    "question": "Which is the most common cause of postpartum hemorrhage?",
+    "options": ["Uterine atony", "Retained placenta", "Genital tract trauma", "Coagulation disorder"],
+    "answer": "Uterine atony",
+    "explanation": "Uterine atony is the most common cause of postpartum hemorrhage..."
+  }
+]
+```
+
+- `explanation` is optional and appears in the post-submission review.
+- `answer` may be the option text, its letter (`A`–`D`) or its 1-based index; it is normalized to the option text.
+- Items without `options` are imported as short-answer questions; `{ "questions": [...] }` is also accepted.
+- Import errors name the offending item (e.g. `Question 3: "answer" must match one of the options`).
+
 ## Notes
 
 - Routes are lazy-loaded; the PDF libraries are imported on demand.

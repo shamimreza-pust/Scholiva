@@ -27,6 +27,8 @@ const quizSchema = new mongoose.Schema(
         options: [{ type: String }],
         // Only ever exposed to the quiz owner or after a student has submitted.
         answer: { type: String, required: true },
+        // Optional rationale shown to students in the review after submission.
+        explanation: { type: String, default: "", trim: true, maxlength: 2000 },
       },
     ],
     duration: { type: Number, required: true, min: 1 }, // seconds

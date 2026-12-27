@@ -62,12 +62,21 @@ export const validateQuizPayload = (body = {}) => {
     if (q.question.length > 2000) {
       return { error: `Question ${i + 1} is too long` };
     }
-    const type = q.type || "mcq";
+    // Uploaded question banks may omit `type`; infer it from the presence of options.
+    const hasOptions =
+      Array.isArray(q.options) && q.options.some((opt) => typeof opt === "string" && opt.trim());
+    const type = q.type || (hasOptions ? "mcq" : "short");
     if (!["mcq", "short"].includes(type)) {
       return { error: `Question ${i + 1} has an invalid type` };
     }
     if (typeof q.answer !== "string" || !q.answer.trim()) {
       return { error: `Question ${i + 1} needs a correct/model answer` };
+    }
+    if (q.explanation !== undefined && q.explanation !== null && typeof q.explanation !== "string") {
+      return { error: `Question ${i + 1}: explanation must be text` };
+    }
+    if (typeof q.explanation === "string" && q.explanation.length > 2000) {
+      return { error: `Question ${i + 1}: explanation is too long` };
     }
     if (type === "mcq") {
       if (!Array.isArray(q.options) || q.options.length < 2) {
@@ -76,7 +85,7 @@ export const validateQuizPayload = (body = {}) => {
       if (q.options.some((opt) => typeof opt !== "string" || !opt.trim())) {
         return { error: `Question ${i + 1} has an empty option` };
       }
-      if (!q.options.includes(q.answer)) {
+      if (!q.options.some((opt) => opt.trim() === q.answer.trim())) {
         return {
           error: `Question ${i + 1}: the correct answer must be one of the options`,
         };
@@ -90,12 +99,20 @@ export const validateQuizPayload = (body = {}) => {
       duration,
       negativeMarking,
       visibility,
-      questions: questions.map((q) => ({
-        question: q.question.trim(),
-        type: q.type || "mcq",
-        options: q.type === "short" ? [] : q.options,
-        answer: q.answer.trim(),
-      })),
+      questions: questions.map((q) => {
+        const hasOptions =
+          Array.isArray(q.options) &&
+          q.options.some((opt) => typeof opt === "string" && opt.trim());
+        const type = q.type || (hasOptions ? "mcq" : "short");
+        return {
+          question: q.question.trim(),
+          type,
+          options: type === "short" ? [] : q.options.map((opt) => opt.trim()),
+          answer: q.answer.trim(),
+          explanation:
+            typeof q.explanation === "string" ? q.explanation.trim() : "",
+        };
+      }),
       classroomId: visibility === "private" ? body.classroomId : null,
     },
   };

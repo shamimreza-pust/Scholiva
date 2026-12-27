@@ -44,7 +44,9 @@ export const stripAnswers = (quiz) => {
   const { results, attempts, ...safe } = obj;
   return {
     ...safe,
-    questions: (obj.questions || []).map(({ answer, ...question }) => question),
+    questions: (obj.questions || []).map(
+      ({ answer, explanation, ...question }) => question,
+    ),
   };
 };
 
