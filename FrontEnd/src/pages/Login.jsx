@@ -22,7 +22,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4" data-clarity-mask="true">
       <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl p-8 border border-slate-100">
         <div className="text-center mb-8">
           <div className="w-16 h-16 bg-indigo-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
@@ -47,6 +47,7 @@ export default function Login() {
               <input
                 type="email"
                 required
+                autoComplete="email"
                 className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
                 placeholder="name@example.com"
                 value={email}
@@ -62,8 +63,9 @@ export default function Login() {
               <input
                 type="password"
                 required
+                autoComplete="current-password"
                 className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
-                placeholder="••••••••"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -83,6 +85,9 @@ export default function Login() {
           <Link to="/register" className="text-indigo-600 hover:underline">
             Register now
           </Link>
+        </p>
+        <p className="mt-3 text-center text-xs text-slate-400">
+          <Link to="/privacy" className="hover:underline">Privacy Policy</Link>
         </p>
       </div>
     </div>

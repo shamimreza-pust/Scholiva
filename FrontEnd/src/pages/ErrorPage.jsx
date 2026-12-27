@@ -6,8 +6,6 @@ export default function ErrorPage() {
   const error = useRouteError();
   const navigate = useNavigate();
 
-  console.error(error);
-
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6 font-sans">
       <div className="max-w-xl w-full text-center space-y-8 animate-in fade-in zoom-in duration-500">

@@ -51,6 +51,14 @@ export default function Messages() {
     try {
       const res = await api.get(`/messages/${conversationId}/messages?limit=100`);
       setMessages(res.data.messages);
+      // Read receipts are an explicit write (never a side effect of GET).
+      const me = getStoredUser();
+      const myId = String(me?.id || me?._id || "");
+      const hasUnread = res.data.messages.some((m) => {
+        const senderId = String(m.sender?._id || m.sender || "");
+        return senderId !== myId && !(m.readBy || []).some((id) => String(id) === myId);
+      });
+      if (hasUnread) api.put(`/messages/${conversationId}/read`).catch(() => {});
     } catch {
       showToast("Could not load conversation", "error");
     }
@@ -133,7 +141,7 @@ export default function Messages() {
   const title = activeConversation?.other?.name || selectedUser?.name || "New message";
 
   return (
-    <div className="max-w-6xl mx-auto pb-16">
+    <div className="max-w-6xl mx-auto pb-16" data-clarity-mask="true">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">Messages</h1>
@@ -190,7 +198,8 @@ export default function Messages() {
                 <button
                   onClick={(event) => removeConversation(conv._id, event)}
                   className="p-1 text-slate-300 hover:text-rose-500"
-                  title="Delete conversation"
+                  title="Remove conversation from your inbox"
+                  aria-label={`Remove conversation with ${conv.other?.name || "user"} from your inbox`}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

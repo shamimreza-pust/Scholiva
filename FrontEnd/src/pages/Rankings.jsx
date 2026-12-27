@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { useToast } from '../context/ToastContext';
-import { ChevronLeft, Award, Mail, Calendar, User, CheckCircle2, XCircle } from 'lucide-react';
+import { ChevronLeft, Award, Calendar, User, CheckCircle2, XCircle } from 'lucide-react';
 
 export default function Rankings() {
   const { quizId } = useParams();
@@ -20,9 +20,9 @@ export default function Rankings() {
       const res = await api.get(`/submissions/quiz/${quizId}`);
       setSubmissions(res.data);
     } catch {
-      console.error('Failed to fetch rankings');
+      showToast('Could not load results', 'error');
     }
-  }, [quizId]);
+  }, [quizId, showToast]);
 
   useEffect(() => {
     fetchRankings();
@@ -145,9 +145,6 @@ function FragmentRow({ sub, index, pendingCount, expanded, onToggle, quiz, onGra
             </div>
             <div>
               <p className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">{sub.student?.name}</p>
-              <div className="flex items-center gap-1.5 text-sm text-slate-400">
-                <Mail className="w-3 h-3" /> {sub.student?.email}
-              </div>
             </div>
           </div>
         </td>

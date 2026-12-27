@@ -229,7 +229,7 @@ export default function QuizPage() {
     : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 py-12 px-6">
+    <div className="min-h-screen bg-slate-50 py-12 px-6" data-clarity-mask="true">
       <div className="max-w-4xl mx-auto">
         {status === "playing" && (
           <div className={`fixed top-8 right-8 z-50 flex items-center gap-3 px-8 py-5 rounded-[24px] shadow-2xl border-2 transition-all ${

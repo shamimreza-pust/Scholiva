@@ -25,8 +25,8 @@ export default function UserSearch() {
       if (role) params.set("role", role);
       const res = await api.get(`/users/search?${params.toString()}`);
       setUsers(res.data);
-    } catch (err) {
-      console.error("Could not search users", err);
+    } catch {
+      // Errors are handled by the API interceptor.
     } finally {
       setLoading(false);
     }
@@ -136,10 +136,12 @@ export default function UserSearch() {
                           {user.role}
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-slate-500 text-sm mb-3 font-medium">
-                        <Mail className="w-3.5 h-3.5" />
-                        <span className="truncate">{user.email}</span>
-                      </div>
+                      {user.email && (
+                        <div className="flex items-center gap-2 text-slate-500 text-sm mb-3 font-medium">
+                          <Mail className="w-3.5 h-3.5" />
+                          <span className="truncate">{user.email}</span>
+                        </div>
+                      )}
                       
                       {user.bio && (
                         <p className="text-slate-400 text-xs line-clamp-2 leading-relaxed italic">

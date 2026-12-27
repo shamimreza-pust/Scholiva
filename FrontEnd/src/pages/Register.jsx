@@ -24,7 +24,7 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4" data-clarity-mask="true">
       <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl p-8 border border-slate-100">
         <div className="text-center mb-8">
           <div className="w-16 h-16 bg-indigo-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
@@ -88,6 +88,7 @@ export default function Register() {
                 <input
                   type="email"
                   required
+                  autoComplete="email"
                   className="w-full pl-12 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
                   placeholder="name@example.com"
                   value={formData.email}
@@ -103,8 +104,11 @@ export default function Register() {
                 <input
                   type="password"
                   required
+                  minLength={8}
+                  maxLength={72}
+                  autoComplete="new-password"
                   className="w-full pl-12 pr-4 py-3.5 bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
-                  placeholder="••••••••"
+                  placeholder="8+ characters, letters and numbers"
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 />

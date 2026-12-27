@@ -19,7 +19,7 @@ export default function Requests() {
       const res = await api.get('/classrooms');
       setClassrooms(res.data);
     } catch {
-      console.error('Could not load classrooms');
+      // Errors are handled by the API interceptor.
     }
   }, []);
 

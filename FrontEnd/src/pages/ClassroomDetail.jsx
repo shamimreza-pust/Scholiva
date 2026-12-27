@@ -54,11 +54,10 @@ export default function ClassroomDetail() {
       try {
         const rankRes = await api.get(`/classrooms/${id}/rankings`);
         setRankings(rankRes.data);
-      } catch (err) {
-        console.warn("Rankings could not be loaded", err);
+      } catch {
+        // Rankings are optional; the classroom still renders without them.
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
       showToast("Could not load classroom details", "error");
       navigate("/classrooms");
     } finally {

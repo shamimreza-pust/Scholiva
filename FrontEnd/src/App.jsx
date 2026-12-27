@@ -5,8 +5,9 @@ import {
   createBrowserRouter,
 } from "react-router-dom";
 import MainLayout from "./components/MainLayout";
+import ConsentBanner from "./components/ConsentBanner";
 import { ToastProvider } from "./context/ToastContext";
-import { isAuthenticated } from "./utils/auth";
+import { getStoredUser, isAuthenticated } from "./utils/auth";
 
 // Lazy Load Pages for Performance
 const Feed = lazy(() => import("./pages/Feed"));
@@ -29,6 +30,7 @@ const Notifications = lazy(() => import("./pages/Notifications"));
 const Messages = lazy(() => import("./pages/Messages"));
 const Bookmarks = lazy(() => import("./pages/Bookmarks"));
 const PostDetail = lazy(() => import("./pages/PostDetail"));
+const Privacy = lazy(() => import("./pages/Privacy"));
 
 // Compact Loading State
 const PageLoader = () => (
@@ -39,6 +41,15 @@ const PageLoader = () => (
 
 const PrivateRoute = ({ children }) => {
   return isAuthenticated() ? children : <Navigate to="/login" />;
+};
+
+// Keeps role-specific screens (assessment studio, learning insights, etc.)
+// hidden from the wrong role instead of letting them hit 403 API errors.
+const RoleRoute = ({ roles, children }) => {
+  if (!isAuthenticated()) return <Navigate to="/login" replace />;
+  const user = getStoredUser();
+  if (!user || !roles.includes(user.role)) return <Navigate to="/feed" replace />;
+  return children;
 };
 
 const router = createBrowserRouter([
@@ -55,6 +66,14 @@ const router = createBrowserRouter([
     element: (
       <Suspense fallback={<PageLoader />}>
         <Register />
+      </Suspense>
+    ),
+  },
+  {
+    path: "/privacy",
+    element: (
+      <Suspense fallback={<PageLoader />}>
+        <Privacy />
       </Suspense>
     ),
   },
@@ -91,9 +110,11 @@ const router = createBrowserRouter([
       {
         path: "my-learning",
         element: (
-          <Suspense fallback={<PageLoader />}>
-            <MyLearning />
-          </Suspense>
+          <RoleRoute roles={["student"]}>
+            <Suspense fallback={<PageLoader />}>
+              <MyLearning />
+            </Suspense>
+          </RoleRoute>
         ),
       },
       {
@@ -139,25 +160,31 @@ const router = createBrowserRouter([
       {
         path: "assessment-studio",
         element: (
-          <Suspense fallback={<PageLoader />}>
-            <AssessmentStudio />
-          </Suspense>
+          <RoleRoute roles={["teacher"]}>
+            <Suspense fallback={<PageLoader />}>
+              <AssessmentStudio />
+            </Suspense>
+          </RoleRoute>
         ),
       },
       {
         path: "create-quiz",
         element: (
-          <Suspense fallback={<PageLoader />}>
-            <CreateQuiz />
-          </Suspense>
+          <RoleRoute roles={["teacher"]}>
+            <Suspense fallback={<PageLoader />}>
+              <CreateQuiz />
+            </Suspense>
+          </RoleRoute>
         ),
       },
       {
         path: "edit-quiz/:id",
         element: (
-          <Suspense fallback={<PageLoader />}>
-            <CreateQuiz />
-          </Suspense>
+          <RoleRoute roles={["teacher"]}>
+            <Suspense fallback={<PageLoader />}>
+              <CreateQuiz />
+            </Suspense>
+          </RoleRoute>
         ),
       },
       {
@@ -179,9 +206,11 @@ const router = createBrowserRouter([
       {
         path: "rankings/:quizId",
         element: (
-          <Suspense fallback={<PageLoader />}>
-            <Rankings />
-          </Suspense>
+          <RoleRoute roles={["teacher"]}>
+            <Suspense fallback={<PageLoader />}>
+              <Rankings />
+            </Suspense>
+          </RoleRoute>
         ),
       },
       {
@@ -242,6 +271,7 @@ function App() {
   return (
     <ToastProvider>
       <RouterProvider router={router} />
+      <ConsentBanner />
     </ToastProvider>
   );
 }

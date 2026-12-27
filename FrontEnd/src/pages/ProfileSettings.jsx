@@ -2,14 +2,17 @@ import { useState } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
 import api from '../utils/api';
-import * as LucideIcons from 'lucide-react';
-
-// Safe Icon Component to prevent "undefined component" crashes
-const FallbackIcon = () => <span aria-hidden="true" />;
-const Icon = ({ name, className = "w-4 h-4" }) => {
-  const Component = LucideIcons[name] || LucideIcons.Globe || FallbackIcon;
-  return <Component className={className} />;
-};
+import {
+  ArrowLeft,
+  AtSign,
+  Briefcase,
+  Camera,
+  Code2,
+  GraduationCap,
+  MapPin,
+  Save,
+  Users,
+} from 'lucide-react';
 
 export default function ProfileSettings() {
   const { user, fetchProfile } = useOutletContext();
@@ -75,14 +78,14 @@ export default function ProfileSettings() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto animate-in slide-in-from-bottom-4 duration-500 pb-20">
+    <div className="max-w-4xl mx-auto animate-in slide-in-from-bottom-4 duration-500 pb-20" data-clarity-mask="true">
       <div className="flex items-center gap-4 mb-10">
-        <button onClick={() => navigate(-1)} className="p-3 bg-white rounded-2xl shadow-sm hover:bg-slate-50 transition-colors">
-          <Icon name="ArrowLeft" className="w-5 h-5 text-slate-600" />
+        <button onClick={() => navigate(-1)} aria-label="Go back" className="p-3 bg-white rounded-2xl shadow-sm hover:bg-slate-50 transition-colors">
+          <ArrowLeft className="w-5 h-5 text-slate-600" />
         </button>
         <div>
           <h2 className="text-3xl font-black text-slate-900">Profile Settings</h2>
-          <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px] mt-1">Customize your EduConnect identity</p>
+          <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px] mt-1">Customize how others see you on Scholiva</p>
         </div>
       </div>
 
@@ -111,7 +114,7 @@ export default function ProfileSettings() {
                 )}
               </div>
               <label className="absolute -bottom-2 -right-2 p-3 bg-indigo-600 text-white rounded-2xl cursor-pointer shadow-lg shadow-indigo-100 hover:scale-110 transition-all">
-                <Icon name="Camera" className="w-5 h-5" />
+                <Camera className="w-5 h-5" />
                 <input type="file" className="hidden" accept="image/*" onChange={handleFileChange} />
               </label>
             </div>
@@ -125,24 +128,24 @@ export default function ProfileSettings() {
             </h4>
             <div className="space-y-4">
               <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <Icon name="AtSign" className="w-4 h-4 text-sky-500" />
+                <AtSign className="w-4 h-4 text-sky-500" />
                 <input 
                   name="twitter" value={formData.twitter} onChange={handleChange}
-                  placeholder="Twitter URL" className="bg-transparent flex-1 text-sm font-bold focus:outline-none" 
+                  placeholder="https://x.com/username" className="bg-transparent flex-1 text-sm font-bold focus:outline-none" 
                 />
               </div>
               <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <Icon name="Briefcase" className="w-4 h-4 text-blue-600" />
+                <Briefcase className="w-4 h-4 text-blue-600" />
                 <input 
                   name="linkedin" value={formData.linkedin} onChange={handleChange}
-                  placeholder="LinkedIn URL" className="bg-transparent flex-1 text-sm font-bold focus:outline-none" 
+                  placeholder="https://linkedin.com/in/username" className="bg-transparent flex-1 text-sm font-bold focus:outline-none" 
                 />
               </div>
               <div className="flex items-center gap-3 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                <Icon name="Code2" className="w-4 h-4 text-slate-900" />
+                <Code2 className="w-4 h-4 text-slate-900" />
                 <input 
                   name="github" value={formData.github} onChange={handleChange}
-                  placeholder="GitHub URL" className="bg-transparent flex-1 text-sm font-bold focus:outline-none" 
+                  placeholder="https://github.com/username" className="bg-transparent flex-1 text-sm font-bold focus:outline-none" 
                 />
               </div>
             </div>
@@ -154,7 +157,7 @@ export default function ProfileSettings() {
           <div className="bg-white p-10 rounded-[40px] border border-slate-100 shadow-sm space-y-8">
             <div className="space-y-4">
               <label className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                <Icon name="Users" className="w-4 h-4" /> Full Name
+                <Users className="w-4 h-4" /> Full Name
               </label>
               <input 
                 name="name" required value={formData.name} onChange={handleChange}
@@ -164,7 +167,7 @@ export default function ProfileSettings() {
 
             <div className="space-y-4">
               <label className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                <Icon name="Camera" className="w-4 h-4" /> Short Bio
+                <Camera className="w-4 h-4" /> Short Bio
               </label>
               <textarea 
                 name="bio" rows="4" value={formData.bio} onChange={handleChange}
@@ -175,7 +178,7 @@ export default function ProfileSettings() {
 
             <div className="space-y-4">
               <label className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                <Icon name="GraduationCap" className="w-4 h-4" /> Education / Credentials
+                <GraduationCap className="w-4 h-4" /> Education / Credentials
               </label>
               <textarea 
                 name="education" rows="3" value={formData.education} onChange={handleChange}
@@ -186,7 +189,7 @@ export default function ProfileSettings() {
 
             <div className="space-y-4">
               <label className="text-xs font-black text-slate-400 uppercase tracking-widest flex items-center gap-2">
-                <Icon name="MapPin" className="w-4 h-4" /> Location
+                <MapPin className="w-4 h-4" /> Location
               </label>
               <input
                 name="location" value={formData.location} onChange={handleChange}
@@ -199,7 +202,7 @@ export default function ProfileSettings() {
               type="submit" disabled={loading}
               className="w-full bg-slate-900 text-white font-black py-6 rounded-[24px] flex items-center justify-center gap-3 hover:bg-indigo-600 transition-all shadow-xl shadow-slate-100 disabled:opacity-50"
             >
-              <Icon name="Save" className="w-6 h-6" /> {loading ? "Updating..." : "Save Profile Changes"}
+              <Save className="w-6 h-6" /> {loading ? "Updating..." : "Save Profile Changes"}
             </button>
           </div>
         </div>

@@ -26,8 +26,8 @@ export default function Quizzes() {
     try {
       const res = await api.get('/quizzes');
       setQuizzes(res.data);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      // Errors are handled by the API interceptor.
     } finally {
       setLoading(false);
       setRefreshing(false);

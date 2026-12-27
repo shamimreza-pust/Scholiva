@@ -17,8 +17,8 @@ export default function MyLearning() {
     try {
       const res = await api.get('/users/learning-stats');
       setStats(res.data);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      // Errors are handled by the API interceptor.
     } finally {
       setLoading(false);
     }

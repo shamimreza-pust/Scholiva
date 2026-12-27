@@ -15,13 +15,17 @@ import {
   Code2,
   FileText,
   Sparkles,
+  Ban,
+  Flag,
 } from "lucide-react";
 import QuizCard from "../components/Quiz/QuizCard";
 import PostCard from "../components/Feed/PostCard";
 import PeopleCard from "../components/Social/PeopleCard";
 import FollowButton from "../components/Social/FollowButton";
+import ReportModal from "../components/UI/ReportModal";
 import api from "../utils/api";
 import { useToast } from "../context/ToastContext";
+import { safeHttpUrl } from "../utils/safeUrl";
 
 export default function UserProfile() {
   const { id } = useParams();
@@ -35,7 +39,8 @@ export default function UserProfile() {
   const [following, setFollowing] = useState([]);
   const [tab, setTab] = useState("posts");
   const [loading, setLoading] = useState(true);
-  const isOwn = String(currentUser?._id) === String(id);
+  const [reportOpen, setReportOpen] = useState(false);
+  const isOwn = String(currentUser?._id) === String(id) || String(currentUser?.id) === String(id);
 
   const loadProfile = useCallback(async () => {
     try {
@@ -78,6 +83,16 @@ export default function UserProfile() {
     }
   };
 
+  const handleToggleBlock = async () => {
+    try {
+      const res = await api.post(`/users/${id}/block`);
+      showToast(res.data.blocked ? "User blocked" : "User unblocked", "success");
+      await loadProfile();
+    } catch (err) {
+      showToast(err.response?.data?.message || "Could not update block status", "error");
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center font-black text-indigo-600 animate-pulse py-20">
@@ -91,6 +106,10 @@ export default function UserProfile() {
   const isTeacher = profileUser.role === "teacher";
   const isConnected = Boolean(profileUser.isConnected);
   const pending = Boolean(profileUser.hasPendingConnection) && !isOwn;
+  const isBlocked = Boolean(profileUser.isBlocked);
+  const twitterUrl = safeHttpUrl(profileUser.socialLinks?.twitter);
+  const linkedinUrl = safeHttpUrl(profileUser.socialLinks?.linkedin);
+  const githubUrl = safeHttpUrl(profileUser.socialLinks?.github);
 
   const tabs = [
     { id: "posts", label: "Posts", count: profileUser.postsCount },
@@ -145,7 +164,9 @@ export default function UserProfile() {
               </div>
 
               <div className="flex flex-wrap gap-4 text-slate-400 font-bold text-xs mt-2">
-                <span className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5" /> {profileUser.email}</span>
+                {profileUser.email && (
+                  <span className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5" /> {profileUser.email}</span>
+                )}
                 {profileUser.location && (
                   <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5" /> {profileUser.location}</span>
                 )}
@@ -163,14 +184,17 @@ export default function UserProfile() {
               </p>
 
               <div className="flex flex-wrap gap-2 mt-5">
-                {!isOwn && (
+                {!isOwn && isBlocked && (
+                  <span className="text-xs text-rose-500 font-bold self-center">You have blocked this user</span>
+                )}
+                {!isOwn && !isBlocked && (
                   <FollowButton
                     userId={profileUser._id}
                     initialFollowing={Boolean(profileUser.isFollowing)}
                     onChange={() => loadProfile()}
                   />
                 )}
-                {!isOwn && (
+                {!isOwn && !isBlocked && (
                   <button
                     onClick={() => navigate(`/messages?user=${profileUser._id}`)}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 font-black text-xs hover:border-indigo-200 hover:text-indigo-600"
@@ -178,7 +202,7 @@ export default function UserProfile() {
                     <MessageSquare className="w-3.5 h-3.5" /> Message
                   </button>
                 )}
-                {isTeacher && currentUser?.role === "student" && !isOwn && (
+                {isTeacher && currentUser?.role === "student" && !isOwn && !isBlocked && (
                   <button
                     onClick={handleConnect}
                     disabled={isConnected}
@@ -186,6 +210,22 @@ export default function UserProfile() {
                   >
                     <UserPlus className="w-3.5 h-3.5" />
                     {isConnected ? "Connected" : "Connect"}
+                  </button>
+                )}
+                {!isOwn && (
+                  <button
+                    onClick={handleToggleBlock}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-500 font-black text-xs hover:border-rose-200 hover:text-rose-600"
+                  >
+                    <Ban className="w-3.5 h-3.5" /> {isBlocked ? "Unblock" : "Block"}
+                  </button>
+                )}
+                {!isOwn && !isBlocked && (
+                  <button
+                    onClick={() => setReportOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-500 font-black text-xs hover:border-amber-200 hover:text-amber-600"
+                  >
+                    <Flag className="w-3.5 h-3.5" /> Report
                   </button>
                 )}
                 {isOwn && (
@@ -203,7 +243,7 @@ export default function UserProfile() {
             </div>
           </div>
 
-          {(profileUser.education || profileUser.socialLinks?.twitter || profileUser.socialLinks?.linkedin || profileUser.socialLinks?.github) && (
+          {(profileUser.education || twitterUrl || linkedinUrl || githubUrl) && (
             <div className="mt-6 pt-6 border-t border-slate-100 flex flex-wrap gap-4 items-center">
               {profileUser.education && (
                 <span className="flex items-center gap-2 text-sm text-slate-600 font-semibold">
@@ -211,14 +251,14 @@ export default function UserProfile() {
                 </span>
               )}
               <div className="flex gap-2 ml-auto">
-                {profileUser.socialLinks?.twitter && (
-                  <a href={profileUser.socialLinks.twitter} target="_blank" rel="noreferrer" className="p-2 rounded-lg bg-slate-50 text-slate-500 hover:text-sky-600"><AtSign className="w-4 h-4" /></a>
+                {twitterUrl && (
+                  <a href={twitterUrl} aria-label={`${profileUser.name} on X (Twitter)`} target="_blank" rel="noopener noreferrer" className="p-2 rounded-lg bg-slate-50 text-slate-500 hover:text-sky-600"><AtSign className="w-4 h-4" /></a>
                 )}
-                {profileUser.socialLinks?.linkedin && (
-                  <a href={profileUser.socialLinks.linkedin} target="_blank" rel="noreferrer" className="p-2 rounded-lg bg-slate-50 text-slate-500 hover:text-blue-600"><Briefcase className="w-4 h-4" /></a>
+                {linkedinUrl && (
+                  <a href={linkedinUrl} aria-label={`${profileUser.name} on LinkedIn`} target="_blank" rel="noopener noreferrer" className="p-2 rounded-lg bg-slate-50 text-slate-500 hover:text-blue-600"><Briefcase className="w-4 h-4" /></a>
                 )}
-                {profileUser.socialLinks?.github && (
-                  <a href={profileUser.socialLinks.github} target="_blank" rel="noreferrer" className="p-2 rounded-lg bg-slate-50 text-slate-500 hover:text-slate-900"><Code2 className="w-4 h-4" /></a>
+                {githubUrl && (
+                  <a href={githubUrl} aria-label={`${profileUser.name} on GitHub`} target="_blank" rel="noopener noreferrer" className="p-2 rounded-lg bg-slate-50 text-slate-500 hover:text-slate-900"><Code2 className="w-4 h-4" /></a>
                 )}
               </div>
             </div>
@@ -284,6 +324,14 @@ export default function UserProfile() {
           )}
         </div>
       )}
+
+      <ReportModal
+        isOpen={reportOpen}
+        onClose={() => setReportOpen(false)}
+        targetType="user"
+        targetId={profileUser._id}
+        targetLabel={profileUser.name}
+      />
     </div>
   );
 }

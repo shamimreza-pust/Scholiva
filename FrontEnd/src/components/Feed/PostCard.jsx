@@ -16,6 +16,7 @@ import {
   Pencil,
   GraduationCap,
   UserRound,
+  Flag,
 } from "lucide-react";
 import api from "../../utils/api";
 import { useToast } from "../../context/ToastContext";
@@ -25,6 +26,7 @@ import {
 } from "../../utils/getVideoUrl";
 import CommentCard from "./CommentCard";
 import Modal from "../UI/Modal";
+import ReportModal from "../UI/ReportModal";
 
 export default function PostCard({
   post,
@@ -44,6 +46,7 @@ export default function PostCard({
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState({ title: post.title, content: post.content });
   const [saving, setSaving] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   useEffect(() => setBookmarked(Boolean(post.bookmarked)), [post.bookmarked]);
 
@@ -117,6 +120,7 @@ export default function PostCard({
             onClick={toggleBookmark}
             className={`p-2 rounded-full hover:bg-indigo-50 transition-colors ${bookmarked ? "text-indigo-600" : "text-slate-300 hover:text-indigo-600"}`}
             title={bookmarked ? "Remove bookmark" : "Save post"}
+            aria-label={bookmarked ? "Remove bookmark" : "Save post"}
           >
             <Bookmark className={`w-4 h-4 ${bookmarked ? "fill-indigo-600" : ""}`} />
           </button>
@@ -126,6 +130,7 @@ export default function PostCard({
                 onClick={() => setEditing(true)}
                 className="p-2 rounded-full text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
                 title="Edit post"
+                aria-label="Edit post"
               >
                 <Pencil className="w-4 h-4" />
               </button>
@@ -133,10 +138,21 @@ export default function PostCard({
                 onClick={confirmDelete}
                 className="p-2 rounded-full text-slate-300 hover:text-rose-500 hover:bg-rose-50 transition-colors"
                 title="Delete post"
+                aria-label="Delete post"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
             </>
+          )}
+          {!isOwner && (
+            <button
+              onClick={() => setReportOpen(true)}
+              className="p-2 rounded-full text-slate-300 hover:text-amber-600 hover:bg-amber-50 transition-colors"
+              title="Report post"
+              aria-label="Report post"
+            >
+              <Flag className="w-4 h-4" />
+            </button>
           )}
         </div>
 
@@ -381,12 +397,21 @@ export default function PostCard({
           <button
             type="submit"
             disabled={!commentContent.trim()}
+            aria-label="Post comment"
             className="p-2.5 rounded-xl bg-indigo-600 text-white disabled:opacity-40 hover:bg-indigo-700 transition-colors"
           >
             <Send className="w-4 h-4" />
           </button>
         </form>
       </div>
+
+      <ReportModal
+        isOpen={reportOpen}
+        onClose={() => setReportOpen(false)}
+        targetType="post"
+        targetId={post._id}
+        targetLabel={post.title ? `the post "${post.title}"` : "this post"}
+      />
 
       <Modal isOpen={editing} onClose={() => setEditing(false)} title="Edit post">
         <form onSubmit={saveEdit} className="space-y-4">

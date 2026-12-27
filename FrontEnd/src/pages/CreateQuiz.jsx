@@ -123,7 +123,7 @@ export default function CreateQuiz() {
       const res = await api.get("/classrooms");
       setClassrooms(res.data);
     } catch {
-      console.error("Failed to fetch classrooms");
+      // Classroom list is optional for public quizzes.
     }
   }, []);
 

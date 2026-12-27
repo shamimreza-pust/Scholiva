@@ -1,7 +1,9 @@
 {
-  "name": "frontend",
+  "name": "scholiva-frontend",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "Scholiva academic social learning platform client",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -1,6 +1,6 @@
-# Scholiva — Frontend
+# Scholiva Frontend
 
-React 19 + Vite 8 + Tailwind 4 client for the Scholiva quiz platform.
+React 19 + Vite 8 + Tailwind CSS 4 client for the Scholiva academic learning platform.
 
 ## Setup
 
@@ -10,7 +10,9 @@ cp .env.example .env      # optional: point at a local backend
 npm run dev
 ```
 
-`VITE_API_URL` defaults to `https://scholiva.vercel.app/api`.
+`VITE_API_URL` defaults to `https://scholiva.vercel.app/api`. Set it to `http://localhost:5000/api` for local development.
+
+`VITE_CLARITY_ID` is optional. Session analytics (Microsoft Clarity) is opt-in: nothing loads until a visitor accepts the consent banner and an id is configured.
 
 ## Scripts
 
@@ -21,12 +23,14 @@ npm run dev
 | `npm run preview` | Preview the build |
 | `npm run lint` | ESLint (React, React Hooks, Fast Refresh rules) |
 
-## Social features
+## Features
 
-- **Feed** — For you / Following / Saved tabs, hashtags, trending topics, image URLs, likes, dislikes, comments, shares, bookmarks, post editing and deletion.
-- **People** — follow/unfollow, follower/following lists, suggested people, rich profiles with cover images, location, social links, counts and profile tabs.
-- **Notifications** — in-app activity feed with unread badge, filters, mark-as-read and cleanup.
-- **Messages** — 1:1 conversations with unread counts, polling and a people picker.
+- **Feed:** For you / Following / Saved tabs, hashtags, trending topics, media embeds, likes, dislikes, comments, shares, bookmarks, post reporting, editing and deletion.
+- **People:** follow/unfollow, follower/following lists, suggestions, rich profiles, block and report actions.
+- **Notifications:** in-app activity feed with unread badge, filters, mark-as-read and cleanup.
+- **Messages:** 1:1 conversations with unread counts, polling, a people picker and per-user conversation removal.
+- **Classrooms and quizzes:** classroom admissions, public/connections/classroom visibility, timed attempts, review with explanations and teacher leaderboards.
+- **Privacy:** analytics consent banner, `/privacy` page, masked quiz/messages/auth/settings screens.
 - Both roles can create posts; teachers additionally get classroom-only visibility.
 
 ## Bulk question import
@@ -51,7 +55,8 @@ On the Create/Edit Quiz page, **Bulk Import** accepts pasted JSON or an uploaded
 
 ## Notes
 
-- Routes are lazy-loaded; the PDF libraries are imported on demand.
+- Routes are lazy-loaded; the PDF export libraries are imported on demand.
 - Auth state lives in `localStorage`; `src/utils/auth.js` validates JWT expiry.
 - `src/utils/api.js` attaches `x-auth-token` and clears the session on `401`.
-- Deployed to Netlify with a SPA fallback in `netlify.toml`.
+- User-supplied links pass through `src/utils/safeUrl.js` so only `http(s)` URLs are rendered as anchors.
+- Deployed to Netlify with SPA fallback and security headers (CSP, HSTS, frame, referrer and permissions policies) in `netlify.toml`.
